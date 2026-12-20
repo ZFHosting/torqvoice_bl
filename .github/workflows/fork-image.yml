@@ -1,0 +1,76 @@
+# fork: the BlueLabel fork's image, for servers that run it without building it (deploy/install-ubuntu.sh --image).
+# `next build` needs more memory than a small server has; GitHub's runners have it. Built on every push to
+# fork/integration and by hand, for amd64, and published to ghcr.io/<this repository> as :fork-integration (the
+# branch, moving) and :bl-<commit> (fixed, for a roll back). Upstream's release workflow (docker-publish.yml) is
+# left as it is: it tags :latest and upstream's versions, and uploads source maps to upstream's error tracking.
+name: "[Fork] Build image"
+
+on:
+  push:
+    branches: [fork/integration]
+  workflow_dispatch:
+
+concurrency:
+  group: fork-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Image names are lower case; the repository's may not be.
+      - name: Name the image
+        id: name
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "version=bl-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+
+      - name: Extract metadata (tags, labels)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.name.outputs.image }}
+          tags: |
+            type=ref,event=branch
+            type=raw,value=${{ steps.name.outputs.version }}
+
+      # A short hash of the server action key, so a new key rebuilds Next instead of reusing a cached build (see the
+      # Dockerfile). Without the secret the build makes its own key, and server action ids change with every build.
+      - name: Fingerprint the server action key
+        id: actions_key
+        env:
+          KEY: ${{ secrets.NEXT_SERVER_ACTIONS_BUILD_KEY }}
+        run: echo "id=$(printf '%s' "$KEY" | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ steps.name.outputs.version }}
+            NEXT_ACTIONS_FINGERPRINT=${{ steps.actions_key.outputs.id }}
+          secrets: |
+            next_actions_key=${{ secrets.NEXT_SERVER_ACTIONS_BUILD_KEY }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
