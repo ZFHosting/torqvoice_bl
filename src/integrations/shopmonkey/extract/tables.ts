@@ -13,7 +13,8 @@
 /** How a table's records are listed. */
 export type ListSpec =
   | { kind: 'get'; path: string }
-  | { kind: 'search'; path: string }
+  /** Sorted by `id` unless `orderBy` names the one field the search takes. */
+  | { kind: 'search'; path: string; orderBy?: Record<string, 'asc' | 'desc'> }
   /** One record, by the connection's company id (`:id`). */
   | { kind: 'record'; path: string }
   /** Not listed on its own: reached as a child, or by id from another record. */
@@ -23,6 +24,11 @@ export type ListSpec =
 export type ChildSpec =
   /** A GET returning the parent's records (paged when it pages). */
   | { kind: 'list'; table: string; path: string; parentField?: string }
+  /**
+   * A GET returning the records on the other side of a link, not the link: a vehicle's owners come back as whole
+   * customers that don't name the vehicle. Staged as the link itself, `{ id, [parentField], [childField] }`.
+   */
+  | { kind: 'link'; table: string; path: string; parentField: string; childField: string }
   /** A search for the records whose `parentField` is the parent's id. */
   | { kind: 'search'; table: string; path: string; parentField: string }
   /** `files[]` on the parent (read fresh by id: links may be signed), each downloaded. */
@@ -50,8 +56,13 @@ export interface TableSpec {
    * back in that order; otherwise it reads the whole list. PROVISIONAL(M0:S2): that GET lists honour `orderby`.
    */
   recentFirst?: boolean
+  /** The endpoint answers for one location, named by a `locationId` query parameter. */
+  byLocation?: boolean
   children?: ChildSpec[]
-  /** The list may not exist (archived or undocumented): a 404 skips the table with a warning. */
+  /**
+   * The import can do without it: a list this account is refused (a 400 or 403: no permission, a feature that is off)
+   * or that doesn't exist (a 404) skips the table with a warning.
+   */
   optional?: boolean
 }
 
@@ -75,8 +86,10 @@ export const TABLES: readonly TableSpec[] = [
   { table: 'company', list: { kind: 'record', path: '/v3/company/:id' }, updatedFilter: false },
   // Settings: small, read whole each time.
   get('location', { optional: true }), // PROVISIONAL(M0:S1): only in archived docs.
-  get('tax_config', { location: 'locationId' }),
+  // One record, not a list: the location's latest.
+  get('tax_config', { location: 'locationId', byLocation: true }),
   get('labor_rate', { location: 'locationId' }),
+  // The board, not records: an object of the orders on it, which are read as orders. Skipped with a warning.
   get('workflow', { optional: true }),
   get('workflow_status', { location: 'locationId' }),
   get('payment_type_config'),
@@ -106,10 +119,11 @@ export const TABLES: readonly TableSpec[] = [
     updatedFilter: false,
     children: [
       {
-        kind: 'list',
+        kind: 'link',
         table: 'vehicle_owner',
         path: '/v3/vehicle/:id/owners',
         parentField: 'vehicleId',
+        childField: 'customerId',
       },
     ],
   },
@@ -150,7 +164,6 @@ export const TABLES: readonly TableSpec[] = [
       { kind: 'ref', table: 'vehicle', field: 'vehicleId', path: '/v3/vehicle/:id' },
     ],
   }),
-  get('line_item_assignment', { optional: true }),
 
   // Calendar, inspections, time.
   get('appointment', { location: 'locationId', recentFirst: true }),
@@ -160,7 +173,11 @@ export const TABLES: readonly TableSpec[] = [
     recentFirst: true,
     children: [{ kind: 'itemFiles', table: 'inspection_file', detailPath: '/v3/inspection/:id' }],
   }),
-  search('timesheet'),
+  // Sorts by `number` only (`id` answers 400), and ignores a filter on `updatedDate`: read whole.
+  search('timesheet', {
+    list: { kind: 'search', path: '/v3/timesheet/search', orderBy: { number: 'asc' } },
+    updatedFilter: false,
+  }),
 
   // Archive only (MAPPING §3).
   get('purchase_order', { location: 'locationId', optional: true, recentFirst: true }),

@@ -200,7 +200,8 @@ function extractView(
     calls: state.calls,
     tables,
     perMinute,
-    minutesLeft: state.finishedAt || !perMinute ? null : left / perMinute,
+    // Nothing left on the lists says nothing about the children still to fetch: no estimate, not "1 min".
+    minutesLeft: state.finishedAt || !perMinute || left === 0 ? null : left / perMinute,
   }
 }
 

@@ -90,7 +90,10 @@ describe('a full extract', () => {
     expect(state.finishedAt).not.toBeNull()
     for (const [table, records] of Object.entries(loadFixtures())) {
       for (const record of records) {
-        expect(h.memory.get(table, String(record.id)), `${table} ${record.id}`).toBeDefined()
+        // An owner is staged as the link between the two: Shopmonkey answers with the customer alone.
+        const id =
+          table === 'vehicle_owner' ? `${record.vehicleId}:${record.customerId}` : String(record.id)
+        expect(h.memory.get(table, id), `${table} ${id}`).toBeDefined()
       }
       expect(h.memory.count(table), table).toBe(records.length)
     }
@@ -231,7 +234,7 @@ describe('what is fetched', () => {
     expect(h.memory.get('vehicle', 'syn_veh_9')).toBeDefined()
     expect(h.memory.get('customer', 'syn_cus_9')).toBeDefined()
     // The late sweep fetched the referenced vehicle's owners.
-    expect(h.memory.get('vehicle_owner', 'syn_vow_9')).toBeDefined()
+    expect(h.memory.get('vehicle_owner', 'syn_veh_9:syn_cus_9')).toBeDefined()
   })
 
   it('leaves out records of another location', async () => {
@@ -247,6 +250,59 @@ describe('what is fetched', () => {
     const state = await h.run()
     expect(state.steps.workflow).toMatchObject({ stage: 'done', skippedReason: 'not_found' })
     expect(JSON.stringify(h.logs)).toContain('Shopmonkey has no workflow list')
+  })
+
+  it('stages which customer owns which vehicle, also when one customer owns several', async () => {
+    const h = harness()
+    const owner = loadFixtures().vehicle_owner[0]
+    h.mock.add('vehicle', { id: 'syn_veh_8', make: 'Unknown', locationId: 'syn_loc_1' })
+    h.mock.add('vehicle_owner', {
+      id: 'syn_vow_8',
+      vehicleId: 'syn_veh_8',
+      customerId: owner.customerId,
+      createdDate: '2024-01-01T00:00:00.000Z',
+    })
+    await h.run()
+    for (const vehicleId of [owner.vehicleId, 'syn_veh_8']) {
+      const link = h.memory.get('vehicle_owner', `${vehicleId}:${owner.customerId}`)
+      expect(link?.payload).toMatchObject({ vehicleId, customerId: owner.customerId })
+      // The link only: the customer's own details are staged once, under `customer`.
+      expect(Object.keys(link?.payload ?? {})).not.toContain('firstName')
+    }
+  })
+
+  it('stages the tax settings, which come as one record and not a list', async () => {
+    const h = harness()
+    const state = await h.run()
+    expect(state.steps.tax_config).toMatchObject({ stage: 'done', skip: 1, total: 1 })
+    const expected = loadFixtures().tax_config.find((row) => row.locationId === 'syn_loc_1')
+    expect(h.memory.get('tax_config', String(expected?.id))?.payload).toEqual(expected)
+  })
+
+  it('skips a list the account is refused, unless the import needs it', async () => {
+    const h = harness({ refused: { tpi_scan: 403, inventory_transfer: 400 } })
+    const state = await h.run()
+    expect(state.finishedAt).not.toBeNull()
+    for (const table of ['tpi_scan', 'inventory_transfer']) {
+      expect(state.steps[table]).toMatchObject({ stage: 'done', skippedReason: 'refused' })
+      expect(JSON.stringify(h.logs)).toContain(`refused the ${table} list; skipped`)
+    }
+    await expect(harness({ refused: { timesheet: 403 } }).run()).rejects.toThrow('403')
+  })
+
+  it('says so when an answer is not a list, and fails when it needs that table', async () => {
+    const h = harness({ notAList: ['workflow'] })
+    const state = await h.run()
+    // No total: the report would otherwise count the board as records left unread.
+    expect(state.steps.workflow).toMatchObject({
+      stage: 'done',
+      skippedReason: 'not_a_list',
+      total: null,
+    })
+    expect(JSON.stringify(h.logs)).toContain('workflow answer is not a list; skipped')
+    await expect(harness({ notAList: ['labor_rate'] }).run()).rejects.toThrow(
+      'labor_rate answer is not a list'
+    )
   })
 
   it('fails on a list it needs that is gone', async () => {

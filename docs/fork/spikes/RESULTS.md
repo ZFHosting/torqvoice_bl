@@ -234,6 +234,18 @@ each question; its `_summary.json` holds the answers in the same order.
 - **`orderby` on a GET list is not `field direction`:** a live account answered `400 API-2aff8c` ("The `orderby`
   parameter was invalid or malformed") to `orderby=id asc` (2026-12-28). The client now sends JSON,
   `{"id":"asc"}`, the shape search bodies take **[confirmed live on `/v3/location`, 2026-12-28]**.
+- **Two "lists" aren't lists (live account, 2026-12-28):** `GET /v3/tax_config` answers with one record, the
+  latest for `?locationId=`; `GET /v3/workflow` answers with an object, the board of orders, whose `meta.total`
+  isn't a count of records. The extractor stages the first as one record, and skips the second with a warning
+  (`not_a_list`): its orders are read as orders and its statuses from `workflow_status`.
+- **`GET /v3/vehicle/:id/owners` answers with customers, not links (live, 2026-12-28):** whole customer records
+  that name no vehicle. The extractor stages the link: `{ id: "<vehicle>:<customer>", vehicleId, customerId }` and
+  the customer's `createdDate`, so with several owners the newest customer counts as the current one.
+- **`GET /v3/line_item_assignment` isn't a list:** it answers for given `laborIds`, `partIds` or `tireIds`, and
+  400 without them. Not read; labor lines carry their own `technicianId`.
+- **`POST /v3/timesheet/search`** sorts by `number` only (`id` answers 400) and ignores `where.updatedDate`.
+- **An account can be refused a list:** `tpi_scan` answered 403 (`API-472811`, a permission the key's user lacks)
+  and `inventory_transfer` 400 (`API-cc0011`). Optional tables are skipped with a warning (`refused`).
 - `where` uses **Prisma-style operators** (`equals`, `in`, `gte`, `lte`), shown in the timesheet and
   appointment search docs. No `$gt`. The query-string encoding is undocumented (most likely URL-encoded
   JSON).

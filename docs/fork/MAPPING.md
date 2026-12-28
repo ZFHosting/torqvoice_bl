@@ -57,9 +57,10 @@ All three adapters write the same thing: one `SourceRecord` row per Shopmonkey o
 
 **What the extractor stages (M3, `src/integrations/shopmonkey/extract/tables.ts`)** **[provisional: S2, S4]**
 - Every table in §3, the archive-only ones included, under its Shopmonkey table name, plus `company`
-  (`GET /v3/company/:id`, the connection's account id), `location`, `workflow` and `line_item_assignment`
-  (who was assigned to a line: archived; M4 doesn't read it, see §3). A list that isn't there (`404` on an
-  archive-only table) is skipped with a warning; one the import needs fails the run.
+  (`GET /v3/company/:id`, the connection's account id), and `location`. `workflow` (a board of orders, not
+  records) and `line_item_assignment` (answers only for given lines) aren't staged (RESULTS S2). An optional list that
+  isn't there (`404`), or that the account is refused (`400`, `403`), is skipped with a warning; one the import needs
+  fails the run.
 - Children per parent: a customer's vehicles; a vehicle's owners; an order's services (with their lines),
   payments (the payment search by `orderId`), authorizations, files and invoice PDF; an inspection's photos.
   A customer or vehicle an order names that no list returned is fetched by id, and its own children follow.
@@ -140,7 +141,7 @@ children → calendar → inspections → time.
 | Email, PhoneNumber | `Customer.email` / `Customer.phone` (primary) + `CustomerContact` (X4) | Primary first, then the oldest. |
 | Fleet | `Customer` (fleet) + `Vehicle.fleetNumber` | A fleet customer is `customerType: Fleet` (custom field "Customer type"); the vehicle's `unit` is its fleet number **[docs]**. The fleet entity behind `customer.fleetId` is archive only **[provisional: S4]**. |
 | Vehicle | `Vehicle` | See §5. |
-| VehicleOwner | `Vehicle.customerId` | `GET /v3/vehicle/:id/owners` returns `vehicle_owner` rows (`customerId`, `vehicleId`, `createdDate`) with no "current" flag **[docs]**. The most recently created row is the current owner; more than one row warns `vehicle_multiple_owners` **[provisional: S4]**. History is archive only. |
+| VehicleOwner | `Vehicle.customerId` | `GET /v3/vehicle/:id/owners` returns the owning customers, whole, with no "current" flag (seen live, not as documented). Each is staged as a `vehicle_owner` link (`customerId`, `vehicleId`, the customer's `createdDate`); the customer itself is under `customer`. The most recently created customer is the current owner; more than one row warns `vehicle_multiple_owners` **[provisional: S4]**. History is archive only. |
 | Canned Service | `LaborPreset` + `LaborPresetItem` + `LaborPresetPart` | Fees inside a canned service become preset items with pricing type `shopFee`. |
 | Inventory Part | `InventoryPart` | See §7. |
 | Inventory Tire | `InventoryPart` with category `Tires` | The size goes in `description` ("Size …", before the note). The model is only an id (`tireModelId`), kept in the archive. |

@@ -310,28 +310,46 @@ async function listOnePage(
   try {
     page =
       list.kind === 'search'
-        ? await deps.client.searchPage(
-            list.path,
-            cp.skip,
-            since && spec.updatedFilter ? { where: where.updatedSince(since) } : {}
-          )
-        : await deps.client.listPage(
-            list.path,
-            cp.skip,
-            recent ? { orderby: { updatedDate: 'desc' } } : {}
-          )
+        ? await deps.client.searchPage(list.path, cp.skip, {
+            ...(since && spec.updatedFilter ? { where: where.updatedSince(since) } : {}),
+            ...(list.orderBy ? { orderBy: list.orderBy } : {}),
+          })
+        : await deps.client.listPage(list.path, cp.skip, {
+            ...(recent ? { orderby: { updatedDate: 'desc' } } : {}),
+            ...(spec.byLocation && deps.settings.locationId
+              ? { locationId: deps.settings.locationId }
+              : {}),
+          })
   } catch (err) {
-    if (spec.optional && cp.skip === 0 && err instanceof ShopmonkeyError && err.status === 404) {
+    if (
+      spec.optional &&
+      cp.skip === 0 &&
+      err instanceof ShopmonkeyError &&
+      [400, 403, 404].includes(err.status)
+    ) {
+      const missing = err.status === 404
       cp.stage = 'done'
-      cp.skippedReason = 'not_found'
-      await deps.log('warn', `Shopmonkey has no ${spec.table} list; skipped`, {
+      cp.skippedReason = missing ? 'not_found' : 'refused'
+      const why = missing ? 'has no' : 'refused the'
+      await deps.log('warn', `Shopmonkey ${why} ${spec.table} list; skipped`, {
         table: spec.table,
-        status: 404,
+        status: err.status,
+        code: err.code,
         requestId: err.requestId,
       })
       return
     }
     throw err
+  }
+  if (page.notAList) {
+    // Never dropped silently: a table the import needs fails, one it can do without is skipped and says so.
+    if (!spec.optional) throw new Error(`Shopmonkey's ${spec.table} answer is not a list`)
+    cp.stage = 'done'
+    cp.skippedReason = 'not_a_list'
+    await deps.log('warn', `Shopmonkey's ${spec.table} answer is not a list; skipped`, {
+      table: spec.table,
+    })
+    return
   }
   if (cp.skip === 0) cp.total = page.total
   const rows = page.rows.filter(isRow)
@@ -536,6 +554,20 @@ async function fetchChild(
       }
       return
     }
+    case 'link': {
+      const rows = (await childList(deps, pathFor(child.path, id))).map((row) =>
+        linkRow(row, id, child.parentField, child.childField)
+      )
+      tally(
+        cp.children,
+        await deps.store.stage(
+          child.table,
+          rows.map((row) => ({ payload: row }))
+        )
+      )
+      if (refetch) await markGone(deps, cp, child.table, [child.parentField], id, rows, now)
+      return
+    }
     case 'search': {
       const rows = await childSearch(deps, child.path, child.parentField, id)
       tally(
@@ -617,6 +649,21 @@ async function markGone(
 ) {
   const keep = kept.map((row) => remoteIdOf(table, row))
   cp.children.gone += await deps.store.markGone(table, parentPath, parentId, keep, now)
+}
+
+/**
+ * The link between a parent and a record its endpoint answered with. The record itself is staged under its own table,
+ * so the link keeps only the two ids and the dates: its id is both, as one customer can own several vehicles. A row
+ * that is already a link (it names both sides) is staged as it came.
+ */
+function linkRow(row: Row, parentId: string, parentField: string, childField: string): Row {
+  if (typeof row[parentField] === 'string' && typeof row[childField] === 'string') return row
+  return {
+    id: `${parentId}:${String(row.id)}`,
+    [parentField]: parentId,
+    [childField]: String(row.id),
+    ...(row.createdDate !== undefined ? { createdDate: row.createdDate } : {}),
+  }
 }
 
 /** A child GET, every page. PROVISIONAL(M0:S2): sub-resources page like lists; one record is one row. */

@@ -38,6 +38,10 @@ export interface MockOptions {
   extra?: Record<string, number>
   /** M7: GET lists answer in id order even when asked for `updatedDate` descending. */
   ignoreOrderby?: boolean
+  /** Lists this account is refused, by status (403: no permission; 400: a feature that is off). */
+  refused?: Record<string, number>
+  /** Tables that answer with an object that isn't a record, as the live `/v3/workflow` board does. */
+  notAList?: string[]
 }
 
 function json(status: number, body: unknown) {
@@ -134,6 +138,11 @@ export function createMockShopmonkey(options: MockOptions = {}) {
     if (method === 'POST') {
       const table = parts.join('/') === 'integration/payment/search' ? 'payment' : parts[0]
       if (parts.at(-1) !== 'search') return json(405, { success: false })
+      if (options.refused?.[table]) return json(options.refused[table], { success: false })
+      // The timesheet search sorts by `number` alone (seen on a live account).
+      if (table === 'timesheet' && body.orderBy && !('number' in (body.orderBy as Row))) {
+        return json(400, { success: false })
+      }
       const found = rows(table).filter((row) => matches(row, body.where as Row | undefined))
       return page(found, skip, limit)
     }
@@ -145,6 +154,18 @@ export function createMockShopmonkey(options: MockOptions = {}) {
     if (parts.length === 1) {
       if (options.missing?.includes(table)) {
         return json(404, { success: false, code: 'API-404', message: 'Not found' })
+      }
+      if (options.refused?.[table]) return json(options.refused[table], { success: false })
+      if (options.notAList?.includes(table)) {
+        return json(200, { success: true, data: {}, meta: { total: 7 } })
+      }
+      // One record, the location's, not a list (seen on a live account).
+      if (table === 'tax_config') {
+        const wanted = parsed.searchParams.get('locationId')
+        const one = rows(table).find((row) => !wanted || row.locationId === wanted)
+        return one
+          ? json(200, { success: true, data: one })
+          : json(404, { success: false, code: 'API-404', message: 'Not found' })
       }
       const recent = !options.ignoreOrderby && orderby === JSON.stringify({ updatedDate: 'desc' })
       return page(recent ? rows(table).sort(newestFirst) : rows(table), skip, limit)
@@ -167,8 +188,12 @@ export function createMockShopmonkey(options: MockOptions = {}) {
       )
     }
     if (table === 'vehicle' && sub === 'owners') {
+      // Whole customers, which don't name the vehicle (seen on a live account).
+      const owners = rows('vehicle_owner').filter((o) => o.vehicleId === id)
       return page(
-        rows('vehicle_owner').filter((o) => o.vehicleId === id),
+        owners.map(
+          (o) => rows('customer').find((c) => c.id === o.customerId) ?? { id: o.customerId }
+        ),
         skip,
         limit
       )

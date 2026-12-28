@@ -147,6 +147,8 @@ export interface Page<T> {
   /** Whether to read the next page, at `skip + rows.length`. */
   more: boolean
   total: number | null
+  /** Set when Shopmonkey answered with something that is neither a list nor one record: nothing was read. */
+  notAList?: true
 }
 
 function retryAfterOf(response: Response): number | null {
@@ -413,7 +415,15 @@ export function createShopmonkeyClient(options: ShopmonkeyClientOptions) {
 
   async function onePage<T>(envelope: Promise<Envelope<T[]>>): Promise<Page<T>> {
     const page = await envelope
-    const rows = Array.isArray(page.data) ? page.data : []
+    if (!Array.isArray(page.data)) {
+      // `GET /v3/tax_config` answers with the one record itself, not a list of one.
+      const one = page.data as { id?: unknown } | null | undefined
+      if (one && typeof one === 'object' && typeof one.id === 'string') {
+        return { rows: [one as T], more: false, total: 1 }
+      }
+      return { rows: [], more: false, total: null, notAList: true }
+    }
+    const rows = page.data
     return {
       rows,
       more: pageContinues(rows.length, page.meta),
@@ -452,9 +462,9 @@ export function createShopmonkeyClient(options: ShopmonkeyClientOptions) {
     limit: PAGE_SIZE,
     skip,
   })
-  const searchBody = (filter: { where?: Where }, skip: number) => ({
-    ...filter,
+  const searchBody = (filter: { where?: Where; orderBy?: Where }, skip: number) => ({
     orderBy: { id: 'asc' },
+    ...filter,
     limit: PAGE_SIZE,
     skip,
   })
@@ -469,9 +479,12 @@ export function createShopmonkeyClient(options: ShopmonkeyClientOptions) {
     listPage: <T>(pathName: string, skip: number, query: Omit<Query, 'limit' | 'skip'> = {}) =>
       onePage<T>(request<T[]>('GET', pathName, { query: listQuery(query, skip) })),
 
-    /** One page of a search at `skip`, sorted by id. PROVISIONAL(M0:S2): see searchPages. */
-    searchPage: <T>(pathName: string, skip: number, filter: { where?: Where } = {}) =>
-      onePage<T>(request<T[]>('POST', pathName, { body: searchBody(filter, skip) })),
+    /** One page of a search at `skip`, sorted by id unless told otherwise. PROVISIONAL(M0:S2): see searchPages. */
+    searchPage: <T>(
+      pathName: string,
+      skip: number,
+      filter: { where?: Where; orderBy?: Where } = {}
+    ) => onePage<T>(request<T[]>('POST', pathName, { body: searchBody(filter, skip) })),
 
     /** A GET list, every page. */
     pages: <T extends { id: string }>(

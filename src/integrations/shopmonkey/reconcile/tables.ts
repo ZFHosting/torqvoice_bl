@@ -36,7 +36,6 @@ export const ARCHIVE_TABLES = new Set([
   'message_template',
   'brand',
   'tire_model',
-  'line_item_assignment',
   'purchase_order',
   'statement',
   'part_return',
