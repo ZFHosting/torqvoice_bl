@@ -299,7 +299,7 @@ describe('paging', () => {
     expect(seen).toHaveLength(PAGE_SIZE + 10)
     expect(new Set(seen).size).toBe(seen.length)
     expect(fetch.mock.calls[1][0]).toContain(`skip=${PAGE_SIZE}`)
-    expect(fetch.mock.calls[0][0]).toContain('orderby=id+asc')
+    expect(new URL(fetch.mock.calls[0][0]).searchParams.get('orderby')).toBe('{"id":"asc"}')
   })
 
   it('keeps going past a short page while Shopmonkey says there is more, skipping what it got', async () => {
@@ -543,7 +543,7 @@ describe('one page at a time', () => {
     expect(page.rows).toHaveLength(PAGE_SIZE)
     const url = new URL(fetch.mock.calls[0][0])
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      orderby: 'id asc',
+      orderby: JSON.stringify({ id: 'asc' }),
       where: JSON.stringify({ locationId: { equals: 'loc-1' } }),
       limit: String(PAGE_SIZE),
       skip: '100',

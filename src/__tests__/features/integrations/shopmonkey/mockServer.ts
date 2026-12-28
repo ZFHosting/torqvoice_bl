@@ -36,7 +36,7 @@ export interface MockOptions {
   missing?: string[]
   /** Extra generated records per table, to make lists span pages. */
   extra?: Record<string, number>
-  /** M7: GET lists answer in id order even when asked for `orderby=updatedDate desc`. */
+  /** M7: GET lists answer in id order even when asked for `updatedDate` descending. */
   ignoreOrderby?: boolean
 }
 
@@ -48,9 +48,20 @@ function json(status: number, body: unknown) {
 }
 
 const byId = (a: Row, b: Row) => String(a.id).localeCompare(String(b.id))
-/** Newest first by `updatedDate`, then by id (M7: a delta's `orderby=updatedDate desc`). */
+/** Newest first by `updatedDate`, then by id (M7: a delta's `orderby={"updatedDate":"desc"}`). */
 const newestFirst = (a: Row, b: Row) =>
   String(b.updatedDate ?? '').localeCompare(String(a.updatedDate ?? '')) || byId(a, b)
+
+/** Whether `orderby` is absent or a JSON object: Shopmonkey answers 400 (API-2aff8c) to `id asc`. */
+function validOrderby(value: string | null): boolean {
+  if (value === null) return true
+  try {
+    const parsed = JSON.parse(value)
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+  } catch {
+    return false
+  }
+}
 
 export function createMockShopmonkey(options: MockOptions = {}) {
   const data = loadFixtures()
@@ -127,13 +138,15 @@ export function createMockShopmonkey(options: MockOptions = {}) {
       return page(found, skip, limit)
     }
 
+    const orderby = parsed.searchParams.get('orderby')
+    if (!validOrderby(orderby)) return json(400, { success: false, code: 'API-2aff8c' })
+
     const [table, id, sub] = parts
     if (parts.length === 1) {
       if (options.missing?.includes(table)) {
         return json(404, { success: false, code: 'API-404', message: 'Not found' })
       }
-      const recent =
-        !options.ignoreOrderby && parsed.searchParams.get('orderby') === 'updatedDate desc'
+      const recent = !options.ignoreOrderby && orderby === JSON.stringify({ updatedDate: 'desc' })
       return page(recent ? rows(table).sort(newestFirst) : rows(table), skip, limit)
     }
     if (table === 'company' && parts.length === 2) {

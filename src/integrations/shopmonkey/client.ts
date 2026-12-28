@@ -444,8 +444,10 @@ export function createShopmonkeyClient(options: ShopmonkeyClientOptions) {
     }
   }
 
+  // `orderby` goes as JSON, like a search body's `orderBy`: `id asc` answers 400 API-2aff8c ("The orderby parameter
+  // was invalid or malformed"). The docs don't give the format; the JSON form was confirmed live.
   const listQuery = (query: Omit<Query, 'limit' | 'skip'>, skip: number): Query => ({
-    orderby: 'id asc',
+    orderby: { id: 'asc' },
     ...query,
     limit: PAGE_SIZE,
     skip,

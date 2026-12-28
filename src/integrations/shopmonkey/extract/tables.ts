@@ -46,7 +46,7 @@ export interface TableSpec {
   updatedFilter: boolean
   /**
    * M7: a GET list too large to read whole every ten minutes. A delta asks for it newest first
-   * (`orderby=updatedDate desc`) and stops at the first record older than its start, as long as the pages come
+   * (`orderby={"updatedDate":"desc"}`) and stops at the first record older than its start, as long as the pages come
    * back in that order; otherwise it reads the whole list. PROVISIONAL(M0:S2): that GET lists honour `orderby`.
    */
   recentFirst?: boolean

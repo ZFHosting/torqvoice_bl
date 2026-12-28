@@ -318,7 +318,7 @@ async function listOnePage(
         : await deps.client.listPage(
             list.path,
             cp.skip,
-            recent ? { orderby: 'updatedDate desc' } : {}
+            recent ? { orderby: { updatedDate: 'desc' } } : {}
           )
   } catch (err) {
     if (spec.optional && cp.skip === 0 && err instanceof ShopmonkeyError && err.status === 404) {
@@ -625,7 +625,7 @@ async function childList(deps: ExtractDeps, path: string): Promise<Row[]> {
   const seen = new Set<string>()
   for (let skip = 0; ; ) {
     const envelope: Envelope<unknown> = await deps.client.get<unknown>(path, {
-      orderby: 'id asc',
+      orderby: { id: 'asc' },
       limit: PAGE_SIZE,
       skip,
     })

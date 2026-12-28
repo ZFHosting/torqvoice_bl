@@ -231,6 +231,9 @@ each question; its `_summary.json` holds the answers in the same order.
 - GET lists take `limit`, `skip`, `orderby` (lower-case), `where`, `ids`, `include`; search bodies take
   `where`, `orderBy` (camel-case), `limit`, `skip`. **No maximum or default `limit` is documented**;
   community clients use 100.
+- **`orderby` on a GET list is not `field direction`:** a live account answered `400 API-2aff8c` ("The `orderby`
+  parameter was invalid or malformed") to `orderby=id asc` (2026-12-28). The client now sends JSON,
+  `{"id":"asc"}`, the shape search bodies take **[confirmed live on `/v3/location`, 2026-12-28]**.
 - `where` uses **Prisma-style operators** (`equals`, `in`, `gte`, `lte`), shown in the timesheet and
   appointment search docs. No `$gt`. The query-string encoding is undocumented (most likely URL-encoded
   JSON).
