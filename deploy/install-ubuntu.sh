@@ -392,7 +392,9 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://torqvoice:\${POSTGRES_PASSWORD}@db:5432/torqvoice
+      # By container name, not the service name "db": joined to a tunnel's network, the app also sees that stack's
+      # services, and another stack's "db" would answer instead.
+      DATABASE_URL: postgresql://torqvoice:\${POSTGRES_PASSWORD}@torqvoice-db:5432/torqvoice
     ports:
       # Loopback only: Caddy or the Cloudflare Tunnel in front is the way in, and the one that sets the client's
       # address. Docker publishes ports past the host firewall, so 0.0.0.0 here would put the app on the internet.
