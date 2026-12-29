@@ -21,7 +21,13 @@ import {
   ShopmonkeyError,
   where,
 } from '../client'
-import { type FileStager, MAX_PDF_BYTES, type StagedFile, TransientDownloadError } from './files'
+import {
+  type FileStager,
+  MAX_PDF_BYTES,
+  type StagedFile,
+  TransientDownloadError,
+  uploadedFileUrl,
+} from './files'
 import {
   type ChildCounts,
   type ExtractState,
@@ -136,7 +142,11 @@ function tally(counts: StepCounts, rows: StagedRow[]) {
 
 /** What a table's children are under these settings; a different answer refetches them all. */
 export function childSignature(spec: TableSpec, settings: ExtractSettings): string {
-  const kinds = (spec.children ?? []).map((c) => `${c.kind}:${c.table}`)
+  // `linked`: item files are fetched from a link built here, since theirs come without one. Archives staged before that
+  // hold them as not found, so they are fetched again.
+  const kinds = (spec.children ?? []).map(
+    (c) => `${c.kind}:${c.table}${c.kind === 'itemFiles' ? ':linked' : ''}`
+  )
   const hasFiles = (spec.children ?? []).some((c) => c.kind === 'files' || c.kind === 'itemFiles')
   const hasPdf = (spec.children ?? []).some((c) => c.kind === 'invoicePdf')
   return payloadHash({
@@ -598,7 +608,7 @@ async function fetchChild(
       }
       let complete = true
       for (const { entry, owner: of } of found) {
-        if (!(await stageFile(deps, cp, child.table, entry, of))) complete = false
+        if (!(await stageFile(deps, cp, child.table, entry, of, fresh))) complete = false
       }
       if (refetch) {
         const kept = found.map((f) => f.entry)
@@ -755,17 +765,26 @@ async function stageFile(
   cp: StepCheckpoint,
   table: string,
   entry: Row,
-  owner: Row & { remoteId: string }
+  owner: Row & { remoteId: string },
+  /** The record the entry was read from, which says where an entry without a link is. */
+  source: Row
 ): Promise<boolean> {
   const fileId = remoteIdOf(table, entry)
-  const { url, thumbnailUrl: _thumbnail, ...stable } = entry
-  const hash = payloadHash({ entry: stable, owner })
+  const { url: given, thumbnailUrl: _thumbnail, ...stable } = entry
+  const hasLink = typeof given === 'string' && given !== ''
+  const url = hasLink ? given : uploadedFileUrl(entry, source)
+  // Marked when the link is built here, so a file staged as not found before links were is tried again.
+  const hash = payloadHash({
+    entry: stable,
+    owner,
+    ...(!hasLink && url ? { linkBuilt: true } : {}),
+  })
   if ((await deps.store.hashes(table, [fileId])).get(fileId) === hash) {
     cp.children.unchanged++
     return true
   }
   let staged: StagedFile | null
-  if (typeof url !== 'string' || !url) {
+  if (!url) {
     staged = { skipped: 'not_found' }
   } else if (url.startsWith(`${shopmonkeyBaseUrl()}/`)) {
     // On Shopmonkey's API itself: through the read-only client, with the key, read into memory (capped).

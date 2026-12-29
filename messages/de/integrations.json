@@ -1253,6 +1253,7 @@
     "checkNumber": "Scheck {number}",
     "cardEnding": "Karte mit Endziffern {digits}",
     "refundReason": "Grund: {reason}",
+    "oneOffInspection": "Shopmonkey-Inspektion",
     "vehicleNote": "Shopmonkey-Notiz",
     "unnamedCustomer": "Shopmonkey-Kunde {id}",
     "stockImported": "Aus Shopmonkey importiert",

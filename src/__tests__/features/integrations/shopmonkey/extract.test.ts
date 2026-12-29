@@ -16,6 +16,7 @@ import {
 } from '@/integrations/shopmonkey/extract/engine'
 import { baseType, type FileStager } from '@/integrations/shopmonkey/extract/files'
 import { type ExtractState, startState } from '@/integrations/shopmonkey/extract/plan'
+import { payloadHash } from '@/integrations/shopmonkey/extract/stage'
 import { createMemoryStore } from './memoryStore'
 import { createMockShopmonkey, loadFixtures, type MockOptions } from './mockServer'
 
@@ -35,8 +36,10 @@ function harness(options: MockOptions & { settings?: Partial<ExtractSettings> } 
     random: () => 0,
   })
   const downloads: string[] = []
+  const fetched: string[] = []
   const files: FileStager = {
-    async fetchUrl(table, remoteId) {
+    async fetchUrl(table, remoteId, url) {
+      fetched.push(url)
       downloads.push(`${table}:${remoteId}`)
       return {
         path: `shopmonkey-staging/conn-1/${table}/${remoteId}.bin`,
@@ -77,7 +80,7 @@ function harness(options: MockOptions & { settings?: Partial<ExtractSettings> } 
   /** A second run that keeps what the first learned, as the job does. */
   const again = (previous: ExtractState) =>
     run(startState(previous, { runId: `run-${++runs}`, now: NOW }))
-  return { mock, memory, deps, logs, downloads, run, again }
+  return { mock, memory, deps, logs, downloads, fetched, run, again }
 }
 
 const callsTo = (calls: { path: string }[], fragment: string) =>
@@ -121,6 +124,45 @@ describe('a full extract', () => {
     })
     expect(h.memory.get('invoice_pdf', 'syn_ord_1004')).toBeDefined()
     expect(h.memory.get('invoice_pdf', 'syn_ord_1001')).toBeUndefined()
+  })
+
+  it('downloads an inspection’s photo that comes without a link, also one staged as not found before', async () => {
+    const h = harness()
+    const inspection = structuredClone(
+      loadFixtures().inspection.find((i) => i.id === 'syn_ins_1')
+    ) as Record<string, unknown>
+    for (const item of inspection.items as { files: Record<string, unknown>[] }[])
+      for (const file of item.files) {
+        delete file.url
+        delete file.thumbnailUrl
+      }
+    h.mock.change('inspection', 'syn_ins_1', { items: inspection.items })
+    const state = await h.run()
+    const link =
+      'https://sm-production-static-cdn.shopmonkey.cloud/syn_com_1/syn_loc_1/syn_ifl_1.jpg'
+    expect(h.fetched).toContain(link)
+
+    // As an archive from before the links were built has it: the same parent, its file not found.
+    const {
+      _parent,
+      _staged: _s,
+      ...entry
+    } = h.memory.get('inspection_file', 'syn_ifl_1')?.payload as Record<string, unknown>
+    await h.memory.store.stage('inspection_file', [
+      {
+        payload: { ...entry, _parent, _staged: { skipped: 'not_found' } },
+        hash: payloadHash({ entry, owner: _parent }),
+      },
+    ])
+    h.fetched.length = 0
+    await h.run({
+      ...startState(state, { runId: 'again', now: NOW }),
+      childSignatures: { ...state.childSignatures, inspection: 'before' },
+    })
+    expect(h.fetched).toContain(link)
+    expect(h.memory.get('inspection_file', 'syn_ifl_1')?.payload).toMatchObject({
+      _staged: { path: 'shopmonkey-staging/conn-1/inspection_file/syn_ifl_1.bin' },
+    })
   })
 
   it('marks a record Shopmonkey reports deleted, and keeps it', async () => {

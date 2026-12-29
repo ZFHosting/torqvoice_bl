@@ -20,6 +20,7 @@ export interface PrintJob {
   authorizationStatus?: string | null
   /** A deferred service is left out of the totals too. */
   deferredDate?: Date | string | null
+  deferredReason?: string | null
 }
 
 /**
@@ -29,7 +30,8 @@ export interface PrintJob {
  */
 function notCounted(job: PrintJob): 'declined' | 'deferred' | null {
   if (job.authorizationStatus === 'Declined') return 'declined'
-  return job.deferredDate ? 'deferred' : null
+  // Deferred by archiving the document: its totals still count it (MAPPING §6.3).
+  return job.deferredDate && job.deferredReason !== 'Archived' ? 'deferred' : null
 }
 
 /**
@@ -60,7 +62,14 @@ export function uncountedLinesLeftOut(
  */
 export const PRINT_JOBS = {
   orderBy: [{ ordinal: 'asc' as const }, { createdAt: 'asc' as const }, { id: 'asc' as const }],
-  select: { id: true, name: true, ordinal: true, authorizationStatus: true, deferredDate: true },
+  select: {
+    id: true,
+    name: true,
+    ordinal: true,
+    authorizationStatus: true,
+    deferredDate: true,
+    deferredReason: true,
+  },
 }
 
 /**

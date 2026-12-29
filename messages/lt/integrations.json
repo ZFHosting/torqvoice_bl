@@ -1253,6 +1253,7 @@
     "checkNumber": "čekis {number}",
     "cardEnding": "kortelė, kurios pabaiga {digits}",
     "refundReason": "priežastis: {reason}",
+    "oneOffInspection": "Shopmonkey apžiūra",
     "vehicleNote": "Shopmonkey pastaba",
     "unnamedCustomer": "Shopmonkey klientas {id}",
     "stockImported": "Importuota iš Shopmonkey",

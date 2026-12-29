@@ -17,6 +17,7 @@ import {
   condition,
   transformInspection,
   transformInspectionTemplate,
+  NO_TEMPLATE_ID,
 } from '@/integrations/shopmonkey/transform/inspection'
 import {
   paymentMethod,
@@ -327,6 +328,15 @@ describe('inspections', () => {
     expect(result.rows?.items.some((i) => i.photoRemoteIds.length > 0)).toBe(true)
     expect(result).toMatchSnapshot()
   })
+
+  it('put a one-off inspection, which has no template, on the importer’s own', () => {
+    const oneOff = { ...fixture('inspection', 'syn_ins_1'), templateId: null }
+    const order = fixture('order', 'syn_ord_1003')
+    const result = transformInspection(oneOff, order, context())
+    expect(result.rows?.inspection.templateId).toBe(local('inspection_template', NO_TEMPLATE_ID))
+    expect(result.rows?.items.length).toBeGreaterThan(0)
+    expect(result.warnings).toEqual([])
+  })
 })
 
 describe('what the review asked for', () => {
@@ -433,9 +443,19 @@ describe('what the review asked for', () => {
       transformInspection(
         fixture('inspection', 'syn_ins_1'),
         order,
-        context({ notLoaded: ['inspection_template:syn_itp_1'] })
-      ).warnings.map((w) => w.code)
-    ).toEqual(['inspection_template_unresolved'])
+        context({
+          notLoaded: ['inspection_template:syn_itp_1', `inspection_template:${NO_TEMPLATE_ID}`],
+        })
+      )
+    ).toMatchObject({ rows: null, warnings: [{ code: 'inspection_template_unresolved' }] })
+    // Imported all the same once the importer's own template is there, and said.
+    const onOurs = transformInspection(
+      fixture('inspection', 'syn_ins_1'),
+      order,
+      context({ notLoaded: ['inspection_template:syn_itp_1'] })
+    )
+    expect(onOurs.rows?.inspection.templateId).toBe(local('inspection_template', NO_TEMPLATE_ID))
+    expect(onOurs.warnings.map((w) => w.code)).toEqual(['inspection_template_unresolved'])
 
     const percentFee = { id: 'f9', name: 'Hazmat', feeType: 'PercentService', percent: 5 }
     expect(transformCatalogLine(percentFee, 'fee', context()).warnings.map((w) => w.code)).toEqual([

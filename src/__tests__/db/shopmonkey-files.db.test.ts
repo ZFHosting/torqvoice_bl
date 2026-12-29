@@ -217,4 +217,47 @@ describe('the files a load brings over', () => {
     expect(brakes.imageUrls).toHaveLength(1)
     expect(existsSync(onDisk(brakes.imageUrls[0]))).toBe(true)
   })
+
+  it('loads a one-off inspection, its photo without a link and its PDF left in the archive', async () => {
+    const { organizationId } = workshop
+    const record = await db.sourceRecord.findFirstOrThrow({
+      where: { organizationId, table: 'inspection', remoteId: 'syn_ins_1' },
+      select: { payload: true },
+    })
+    const payload = structuredClone(record.payload) as {
+      items: { name: string; files: Record<string, unknown>[] }[]
+    }
+    payload.items.find((i) => i.name === 'Brakes')!.files = [
+      { id: 'syn_ifl_8', fileName: 'IMG_8.JPEG', fileSize: 8, fileType: 'image/jpeg' },
+      { id: 'syn_ifl_9', fileName: 'report.pdf', fileSize: 9, fileType: 'application/pdf' },
+    ]
+    mock.change('inspection', 'syn_ins_1', { templateId: null, items: payload.items })
+    await extractInto(mock, workshop, stager)
+    const summary = await run()
+    expect(summary.failures).toEqual([])
+    expect(summary.warnings.inspection_file_not_shown).toBe(1)
+    expect(summary.warnings.inspection_template_unresolved ?? 0).toBe(0)
+
+    const read = () =>
+      db.inspection.findFirstOrThrow({
+        where: { organizationId },
+        select: { id: true, template: { select: { id: true, name: true } }, items: true },
+      })
+    const first = await read()
+    expect(first.template.name).toBe('Shopmonkey inspection')
+    const photos = first.items.find((i) => i.name === 'Brakes')?.imageUrls ?? []
+    expect(photos).toHaveLength(1)
+    expect(existsSync(onDisk(photos[0]))).toBe(true)
+
+    // Again, and after a reconnect that lost its link: the same template, not a second one.
+    const count = () => db.inspectionTemplate.count({ where: { organizationId } })
+    const templates = await count()
+    await db.integrationLink.deleteMany({
+      where: { connectionId: workshop.connectionId, entityId: first.template.id },
+    })
+    const again = await run()
+    expect(again.failures).toEqual([])
+    expect(await count()).toBe(templates)
+    expect((await read()).template.id).toBe(first.template.id)
+  })
 })

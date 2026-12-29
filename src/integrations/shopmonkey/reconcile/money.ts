@@ -339,7 +339,8 @@ export async function readTorqvoiceOrders(
     FROM "public"."service_records" WHERE "organizationId" = ${organizationId}
   `
   // Lines that count: not under a Declined or deferred job. The SQL form of `countsTowardTotals`
-  // (transform/lines.ts, MAPPING §6.3) on the job's stored `authorizationStatus` and `deferredDate`.
+  // (transform/lines.ts, MAPPING §6.3) on the job's stored `authorizationStatus`, `deferredDate`
+  // and `deferredReason`.
   // PROVISIONAL(M0:S5).
   const lines = await db.$queryRaw<{ serviceRecordId: string; total: number }[]>`
     SELECT l."serviceRecordId", SUM(l.total)::float8 AS total
@@ -351,7 +352,8 @@ export async function readTorqvoiceOrders(
     JOIN "public"."service_records" sr ON sr.id = l."serviceRecordId"
     LEFT JOIN "public"."work_jobs" j ON j.id = l."jobId"
     WHERE sr."organizationId" = ${organizationId}
-      AND (j.id IS NULL OR (COALESCE(j."authorizationStatus", '') <> 'Declined' AND j."deferredDate" IS NULL))
+      AND (j.id IS NULL OR (COALESCE(j."authorizationStatus", '') <> 'Declined'
+        AND (j."deferredDate" IS NULL OR j."deferredReason" = 'Archived')))
     GROUP BY l."serviceRecordId"
   `
   const paid = await db.$queryRaw<{ serviceRecordId: string; amount: number; date: Date }[]>`

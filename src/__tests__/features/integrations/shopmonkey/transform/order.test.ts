@@ -217,6 +217,19 @@ describe('services that don’t count toward the totals', () => {
     expect(result.warnings.filter((w) => w.code === 'money_mismatch')).toEqual([])
   })
 
+  it('count a service deferred only because its order was archived, as Shopmonkey does', () => {
+    const services = services1003()
+    const brakes = services.find((s) => s.id !== 'syn_svc_1003_4') as Record<string, unknown>
+    brakes.authorizationStatus = 'NotAuthorized'
+    brakes.deferredDate = '2025-03-12T00:00:00.000Z'
+    brakes.deferredReason = 'Archived'
+    const result = transform1003(services)
+    const rows = asRecord(result.rows)
+    expect(rows.jobs.find((j) => j.remoteId === brakes.id)?.counts).toBe(true)
+    expect(rows.record.subtotal).toBe(1088.09)
+    expect(result.warnings.filter((w) => w.code === 'money_mismatch')).toEqual([])
+  })
+
   it('would be counted (and mismatch Shopmonkey’s totals) if the rule were dropped', () => {
     const services = services1003()
     const coolant = services.find((s) => s.id === 'syn_svc_1003_4') as Record<string, unknown>

@@ -30,6 +30,7 @@ export const IMPORT_LABELS: Record<string, string> = {
   'card ending {digits}': 'cardEnding',
   'reason: {reason}': 'refundReason',
   'Shopmonkey note': 'vehicleNote',
+  'Shopmonkey inspection': 'oneOffInspection',
   'Shopmonkey customer {id}': 'unnamedCustomer',
   'Imported from Shopmonkey': 'stockImported',
   'Count updated from Shopmonkey': 'stockUpdated',

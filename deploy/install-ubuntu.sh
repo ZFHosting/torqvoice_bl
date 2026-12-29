@@ -402,6 +402,8 @@ services:
     volumes:
       - uploads:/app/data/uploads
       - backups:/app/data/backups
+      # Files an import has downloaded and not loaded yet: without a volume, an upgrade in between loses them.
+      - shopmonkey-staging:/app/data/shopmonkey-staging
     depends_on:
       db:
         condition: service_healthy
@@ -426,6 +428,7 @@ volumes:
   postgres-data:
   uploads:
   backups:
+  shopmonkey-staging:
 ${top_networks}
 EOF
 }

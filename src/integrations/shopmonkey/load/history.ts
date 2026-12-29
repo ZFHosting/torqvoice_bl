@@ -3,7 +3,12 @@
  * were booked for), inspection templates and inspections (with their photos), time entries and shifts.
  */
 import { payloadHash, SOURCE } from '../extract/stage'
-import { transformInspection, transformInspectionTemplate } from '../transform/inspection'
+import {
+  NO_TEMPLATE_ID,
+  transformInspection,
+  transformInspectionTemplate,
+} from '../transform/inspection'
+import { say } from '../transform/fields'
 import { transformAppointment, transformTimesheet } from '../transform/time'
 import type { Row } from '../transform/types'
 import { type LoadContext, loadOne, skipReason, skipRecord } from './context'
@@ -133,14 +138,62 @@ export async function loadInspectionTemplates(lc: LoadContext): Promise<void> {
   }
 }
 
+/** The template for inspections that have none in Shopmonkey, made once and only when one needs it (§8). */
+async function loadNoTemplate(lc: LoadContext): Promise<void> {
+  await loadOne(lc, 'inspection_template', NO_TEMPLATE_ID, async (tx) => {
+    const { organizationId } = lc.scope
+    const record = {
+      table: 'inspection_template',
+      model: 'InspectionTemplate' as const,
+      remoteId: NO_TEMPLATE_ID,
+      // Never changes, so what the workshop makes of the template (its name, say) stays.
+      hash: payloadHash(NO_TEMPLATE_ID),
+    }
+    // It has no source record to carry its id over a reconnect or a restore: found by its package id instead.
+    const packageId = 'shopmonkey-import/no-template'
+    const linked = await linkedRow(tx, lc.scope, record.table, record.model, NO_TEMPLATE_ID)
+    const kept = linked
+      ? null
+      : await tx.inspectionTemplate.findFirst({
+          where: { organizationId, packageId },
+          select: { id: true },
+        })
+    if (kept) await markLoaded(tx, lc.scope, { ...record, localId: kept.id, created: false })
+    const { localId, result } = await upsertLinked(tx, lc.scope, record, {
+      create: async () =>
+        (
+          await tx.inspectionTemplate.create({
+            data: {
+              name: say(lc.transform, 'Shopmonkey inspection'),
+              standard: 'custom',
+              severityScale: 'basic',
+              packageId,
+              organizationId,
+            },
+            select: { id: true },
+          })
+        ).id,
+      update: () => Promise.resolve(),
+    })
+    lc.resolver.set('inspection_template', NO_TEMPLATE_ID, localId)
+    return result
+  })
+}
+
 /**
- * Inspections (§8) against their imported template, on their order's vehicle, linked to the order's work order.
+ * Inspections (§8) against their imported template (or the importer's own, for one without), on their order's
+ * vehicle, linked to the order's work order.
  * Photos are the staged `inspection_file` records, placed in uploads and listed in their item's `imageUrls`.
  */
 export async function loadInspections(lc: LoadContext): Promise<number> {
   const orders = new Map((await stagedAll(lc, 'order')).map((o) => [o.remoteId, o.payload]))
   let created = 0
-  for (const record of await stagedAll(lc, 'inspection')) {
+  const inspections = await stagedAll(lc, 'inspection')
+  const hasTemplate = ({ payload }: { payload: Row }) =>
+    typeof payload.templateId === 'string' &&
+    !!lc.resolver.resolve('inspection_template', payload.templateId)
+  if (!inspections.every(hasTemplate)) await loadNoTemplate(lc)
+  for (const record of inspections) {
     const orderRemote = typeof record.payload.orderId === 'string' ? record.payload.orderId : null
     const result = transformInspection(
       record.payload,
@@ -182,6 +235,17 @@ export async function loadInspections(lc: LoadContext): Promise<number> {
           const imageUrls: string[] = []
           for (const id of photoRemoteIds) {
             const payload = fileById.get(id)
+            const type = payload ? stagedFile(payload)?.contentType : null
+            // An item shows its files as pictures and videos: a document stays in the archive, and is reported.
+            if (type && !/^(image|video)\//.test(type)) {
+              lc.warnings.push({
+                code: 'inspection_file_not_shown',
+                table: 'inspection_file',
+                remoteId: id,
+                message: 'Not a picture or a video: kept in the archive only',
+              })
+              continue
+            }
             const url = payload
               ? await placeFile(
                   tx,

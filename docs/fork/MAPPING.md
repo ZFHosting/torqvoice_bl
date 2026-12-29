@@ -158,7 +158,7 @@ children → calendar → inspections → time.
 | Invoice PDF | `ServiceAttachment` (category `document`, `includeInInvoice: false`, description "Original Shopmonkey invoice") | Keeps the exact historical document. Optional (setting `downloadInvoicePdfs`). |
 | Appointment | `Appointment` | Linked to the customer and vehicle. Set `ServiceRecord.startDateTime` when the order references it. |
 | Inspection Template | `InspectionTemplate` / `Section` / `Item` | `standard: "custom"`, `country: null`. |
-| Inspection | `Inspection` + `InspectionItem` + photos in `imageUrls` | Every Shopmonkey inspection belongs to an order (`orderId` required). Condition values per §8 **[docs]**. Photos are `items[].files[]` on the inspection **[docs]**; downloading them is **[provisional: S7]**. |
+| Inspection | `Inspection` + `InspectionItem` + photos in `imageUrls` | Every Shopmonkey inspection belongs to an order (`orderId` required). Condition values per §8 **[docs]**. Photos are `items[].files[]` on the inspection **[docs]**; they come without a `url`, so the link is built from the company, the location and the file's id (RESULTS S7). |
 | Timesheet, activity `Order` / `Service` / `Labor` | `TimeEntry` (`source: "shopmonkey"`) | `durationMinutes` from `clockIn` and `clockOut`. The source `duration` has no stated unit **[provisional: S8]**, so it's only kept in `SourceRecord`. An entry without `orderId` becomes a shift. |
 | Timesheet, activity `General` | `TechnicianShift` (X6) | |
 | Message | `SmsMessage` / `EmailMessage` | Phase 2. Archive only until then (always staged, §1). |
@@ -263,6 +263,8 @@ Every Shopmonkey service becomes a `WorkJob` (X2), and its lines point to it thr
 `authorizationStatus`, `recommended` and `hidden` go on `WorkJob` as they are. Lines of a service that
 was **declined** or **deferred** are still imported, under their job, but they don't count toward the
 document's totals: a service counts toward the order's totals unless it's `Declined` or has a `deferredDate`
+(one deferred only because its order was archived, `deferredReason: Archived`, still counts: a live archived
+estimate's totals include it)
 **[provisional: S5]**. Keep them out of
 `subtotal`, with `QuotePart.excluded` / `QuoteLabor.excluded` on quotes.
 
@@ -314,8 +316,10 @@ fallback below and return a warning (code in brackets) for the M6 report.
   an unimported technician: not imported [`timesheet_missing_clock_in`, `timesheet_technician_unresolved`].
 - Appointment with no usable end: an hour long [`appointment_end_assumed`]; with no start: not imported
   [`appointment_missing_start`].
-- Inspection whose order's vehicle, or whose template, wasn't imported: not imported (Torqvoice needs both)
-  [`inspection_vehicle_unresolved`, `inspection_template_unresolved`].
+- Inspection whose order's vehicle wasn't imported: not imported (Torqvoice needs one)
+  [`inspection_vehicle_unresolved`]; whose template wasn't: on the importer's own template
+  [`inspection_template_unresolved`]. A file on an inspection that is neither a picture nor a video stays in the
+  archive [`inspection_file_not_shown`].
 - A percent catalog fee becomes a preset item with rate 0, and a canned service's percent fee one at today's amount
   [`preset_percent_fee`]: a preset holds no percentage.
 - A user's colour name maps to hex (`blue` → `#3b82f6`); an unknown one keeps Torqvoice's default.
@@ -342,7 +346,8 @@ fallback below and return a warning (code in brackets) for the M6 report.
 ## 8. Inspections
 
 Every Shopmonkey inspection becomes a Torqvoice `Inspection` against a template imported from Shopmonkey's
-template. Item ratings map to Torqvoice condition values from
+template. A one-off inspection has none (`templateId` null; about half of a live account's): it goes on one empty
+template the importer makes for them, "Shopmonkey inspection", and keeps its own items. Item ratings map to Torqvoice condition values from
 `src/features/inspections/Lib/conditions.ts` (both enums **[docs]**):
 
 | Shopmonkey `inspection_item.status` | Torqvoice condition |

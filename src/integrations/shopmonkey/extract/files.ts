@@ -75,6 +75,27 @@ export interface FileStager {
   ): Promise<StagedFile>
 }
 
+/** Where Shopmonkey serves the files a shop uploaded. */
+const FILE_HOST = 'https://sm-production-static-cdn.shopmonkey.cloud'
+
+/**
+ * The link of a file entry that came without one. An inspection's files carry only `id`, `fileName`, `fileSize` and
+ * `fileType` (RESULTS S7), and their bytes are where every other upload's are: `<company>/<location>/<file id>`, with
+ * the file name's own extension, its case kept. `owner` is the record the entry was read from. Null when a part is missing.
+ */
+export function uploadedFileUrl(
+  entry: Record<string, unknown>,
+  owner: Record<string, unknown>
+): string | null {
+  const parts = [owner.companyId, owner.locationId, entry.id]
+  if (!parts.every((p): p is string => typeof p === 'string' && /^[A-Za-z0-9_-]+$/.test(p))) {
+    return null
+  }
+  const extension =
+    typeof entry.fileName === 'string' ? /\.[A-Za-z0-9]{1,5}$/.exec(entry.fileName)?.[0] : null
+  return `${FILE_HOST}/${parts.join('/')}${extension ?? ''}`
+}
+
 /** `image/jpeg; charset=…` → `image/jpeg`. */
 export function baseType(contentType: string | null): string {
   return (contentType ?? '').split(';')[0].trim().toLowerCase()

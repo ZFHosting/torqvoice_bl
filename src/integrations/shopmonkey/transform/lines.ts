@@ -64,7 +64,7 @@ export interface JobRows {
     discountAmount: number
     taxAmount: number
   }
-  /** Whether the job counts toward the document's totals (not Declined, not deferred). */
+  /** Whether the job counts toward the document's totals (not Declined, not deferred unless by archiving). */
   counts: boolean
   labor: LaborLine[]
   parts: PartLine[]
@@ -150,9 +150,13 @@ export const SERVICE_FIELDS: FieldSpec = {
   ],
 }
 
-/** MAPPING §6.3. PROVISIONAL(M0:S5). */
+/**
+ * MAPPING §6.3. PROVISIONAL(M0:S5). Archiving an order defers its open services (`deferredReason: Archived`), and
+ * Shopmonkey's totals go on counting those.
+ */
 export function countsTowardTotals(service: Row): boolean {
-  return service.authorizationStatus !== 'Declined' && !service.deferredDate
+  if (service.authorizationStatus === 'Declined') return false
+  return !service.deferredDate || service.deferredReason === 'Archived'
 }
 
 /** A line's own taxable flag (CA: any of GST/PST/HST). MAPPING §6.2. */

@@ -1253,6 +1253,7 @@
     "checkNumber": "чек {number}",
     "cardEnding": "карта, завършваща на {digits}",
     "refundReason": "причина: {reason}",
+    "oneOffInspection": "Инспекция от Shopmonkey",
     "vehicleNote": "Бележка от Shopmonkey",
     "unnamedCustomer": "Клиент от Shopmonkey {id}",
     "stockImported": "Импортирано от Shopmonkey",

@@ -1253,6 +1253,7 @@
     "checkNumber": "sjekk {number}",
     "cardEnding": "kort som slutter på {digits}",
     "refundReason": "årsak: {reason}",
+    "oneOffInspection": "Shopmonkey-inspeksjon",
     "vehicleNote": "Shopmonkey-notat",
     "unnamedCustomer": "Shopmonkey-kunde {id}",
     "stockImported": "Importert fra Shopmonkey",

@@ -109,6 +109,24 @@ describe('jobGroupsFor', () => {
       ['Tyres (deferred)', true],
       ['Oil', false],
     ])
+    // Deferred only because the document was archived: its totals count it, so nothing marks it.
+    expect(
+      jobGroupsFor({
+        jobs: [
+          {
+            id: 'j1',
+            name: 'Brakes',
+            ordinal: 0,
+            deferredDate: new Date('2026-10-01T00:00:00Z'),
+            deferredReason: 'Archived',
+          },
+        ],
+        lines: [{ jobId: 'j1', total: 1 }],
+        labels: {},
+        shown,
+        money,
+      })?.[0].title
+    ).toBe('Brakes')
     // The importer's rule exactly: only `Declined`.
     expect(
       jobGroupsFor({

@@ -348,7 +348,10 @@ flags is true). A Canadian order with more than one non-zero of GST/PST/HST beco
 (checkbox labels per status). Templates: `inspection_template` + `inspection_template_item` (same
 `status` enum as a default). Photos: `GET /v3/inspection` and `/v3/inspection/:id` embed `items[]`, each
 with `files[]` (`{ id, fileName, fileSize, fileType, thumbnailUrl, url }`) and `statusDetails[]`
-**[docs]**; downloading `url` is **open (S7)**. Rating map
+**[docs]**. A live account sends these files **without** `url` or `thumbnailUrl` (362 of 362). Their bytes are where a
+message file's `url` points: `https://sm-production-static-cdn.shopmonkey.cloud/<companyId>/<locationId>/<file id>` plus
+the file name's own extension, case kept, with no key needed (checked on six files on 2026-12-28, sizes equal to
+`fileSize`; not documented by Shopmonkey). Three "jpg" files typed `image` are Apple raw (DNG) and are skipped. Rating map
 (MAPPING §8): `Green → pass`, `Yellow → attention`, `Red → fail`, `NotApplicable → not_applicable`,
 `null → not_inspected`.
 

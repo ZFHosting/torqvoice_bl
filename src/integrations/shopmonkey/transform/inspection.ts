@@ -131,6 +131,12 @@ export const INSPECTION_FIELDS: FieldSpec = {
   ],
 }
 
+/**
+ * The importer's own checklist for an inspection Shopmonkey holds no template for (a one-off, `templateId` null):
+ * Torqvoice's inspections always have one. Not a Shopmonkey id; the loader makes the template and resolves it by this.
+ */
+export const NO_TEMPLATE_ID = 'importer:no-template'
+
 export interface InspectionRows {
   inspection: {
     status: 'completed' | 'in_progress'
@@ -159,8 +165,8 @@ export interface InspectionRows {
 }
 
 /**
- * An inspection: its order gives the vehicle (and mileage). Not imported when the order's vehicle or the
- * template didn't load: Torqvoice needs both.
+ * An inspection: its order gives the vehicle (and mileage). Not imported when the order's vehicle didn't load:
+ * Torqvoice needs one. Without a template, or with one that wasn't imported (warned), it goes on the importer's own.
  */
 export function transformInspection(
   inspection: Row,
@@ -173,7 +179,8 @@ export function transformInspection(
   const vehicleRemote = str(order?.vehicleId)
   const vehicleId = vehicleRemote ? ctx.resolve('vehicle', vehicleRemote) : null
   const templateRemote = str(inspection.templateId)
-  const templateId = templateRemote ? ctx.resolve('inspection_template', templateRemote) : null
+  const ownTemplateId = templateRemote ? ctx.resolve('inspection_template', templateRemote) : null
+  const templateId = ownTemplateId ?? ctx.resolve('inspection_template', NO_TEMPLATE_ID)
   if (!vehicleId || !templateId) {
     warnings.push(
       warn(
@@ -185,6 +192,17 @@ export function transformInspection(
       )
     )
     return { rows: null, warnings, unmapped }
+  }
+  if (templateRemote && !ownTemplateId) {
+    warnings.push(
+      warn(
+        'inspection',
+        remoteId,
+        'inspection_template_unresolved',
+        "Its template was not imported: it is on the importer's own",
+        'templateId'
+      )
+    )
   }
   const section = str(inspection.name) ?? 'Inspection'
   const completedBy = str(inspection.completedById)

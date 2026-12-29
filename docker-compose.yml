@@ -21,6 +21,8 @@ services:
     volumes:
       - uploads:/app/data/uploads
       - backups:/app/data/backups
+      # fork: files an import has downloaded and not loaded yet.
+      - shopmonkey-staging:/app/data/shopmonkey-staging
     depends_on:
       db:
         condition: service_healthy
@@ -57,3 +59,4 @@ volumes:
   postgres-data:
   uploads:
   backups:
+  shopmonkey-staging:

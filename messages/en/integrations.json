@@ -1253,6 +1253,7 @@
     "checkNumber": "check {number}",
     "cardEnding": "card ending {digits}",
     "refundReason": "reason: {reason}",
+    "oneOffInspection": "Shopmonkey inspection",
     "vehicleNote": "Shopmonkey note",
     "unnamedCustomer": "Shopmonkey customer {id}",
     "stockImported": "Imported from Shopmonkey",

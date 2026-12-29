@@ -12,7 +12,11 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createFileStager, MAX_STAGED_FILE_BYTES } from '@/integrations/shopmonkey/extract/files'
+import {
+  createFileStager,
+  MAX_STAGED_FILE_BYTES,
+  uploadedFileUrl,
+} from '@/integrations/shopmonkey/extract/files'
 
 function answer(
   status: number,
@@ -42,6 +46,23 @@ function stager(responses: IncomingMessage[], allowed = true) {
   const check = vi.fn(async (url: string) => ({ ok: allowed && !url.includes('internal') }))
   return { files: createFileStager({ connectionId: 'conn-1', root, open, check }), open, check }
 }
+
+describe('a file that came without a link', () => {
+  const owner = { companyId: 'syn_com_1', locationId: 'syn_loc_1' }
+  const base = 'https://sm-production-static-cdn.shopmonkey.cloud/syn_com_1/syn_loc_1'
+
+  it('is where the shop’s uploads are, under its id and its name’s own extension', () => {
+    expect(uploadedFileUrl({ id: '17-AB', fileName: 'IMG 1.JPEG' }, owner)).toBe(
+      `${base}/17-AB.JPEG`
+    )
+    expect(uploadedFileUrl({ id: '17-AB', fileName: 'scan' }, owner)).toBe(`${base}/17-AB`)
+  })
+
+  it('has no link when the record doesn’t say whose it is, or an id isn’t one', () => {
+    expect(uploadedFileUrl({ id: '17-AB', fileName: 'a.jpg' }, { companyId: 'c' })).toBeNull()
+    expect(uploadedFileUrl({ id: '../x', fileName: 'a.jpg' }, owner)).toBeNull()
+  })
+})
 
 describe('a linked file', () => {
   it('is downloaded into the connection’s staging folder, with its size and hash', async () => {

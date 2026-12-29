@@ -160,7 +160,7 @@ RUN restic version
 
 # Create the data directories: uploads, the local backup repositories (the
 # compose file mounts a volume there) and restic's cache
-RUN mkdir -p /app/data/uploads /app/data/backups /app/data/restic-cache \
+RUN mkdir -p /app/data/uploads /app/data/backups /app/data/restic-cache /app/data/shopmonkey-staging \
       && chown -R nextjs:nodejs /app/data
 
 USER nextjs

@@ -1253,6 +1253,7 @@
     "checkNumber": "çek {number}",
     "cardEnding": "{digits} ile biten kart",
     "refundReason": "neden: {reason}",
+    "oneOffInspection": "Shopmonkey denetimi",
     "vehicleNote": "Shopmonkey notu",
     "unnamedCustomer": "Shopmonkey müşterisi {id}",
     "stockImported": "Shopmonkey'den içe aktarıldı",
