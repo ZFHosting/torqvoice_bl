@@ -18,6 +18,7 @@ const quote = z.object({
       item.extend({
         quantityReq: count,
         quantityAvail: z.number().optional(),
+        subtotal: z.number().min(0).max(2_000_000_000).nullish(),
       })
     )
     .min(1)
@@ -43,6 +44,18 @@ export function parseExport(kind: 'quote' | 'order', payload: unknown, reference
   const data = kind === 'quote' ? quote.parse(payload) : order.parse(payload)
   if (data.referenceID !== reference) throw new Error('Wrong reference')
   return data
+}
+
+// Worldpac's example subtotal disagrees with its own quantity and price.
+// Compare wholesale amounts before markup. Some exports omit cores from the subtotal.
+export function costMismatch(p: z.infer<typeof quote>['quotes'][number]) {
+  if (p.subtotal == null) return null
+  const amount = Math.round(p.subtotal * 100)
+  const parts = Math.round(p.price * 100) * p.quantityReq
+  const withCore = parts + Math.round((p.corePrice ?? 0) * 100) * p.quantityReq
+  return amount === parts || amount === withCore
+    ? null
+    : { supplied: amount / 100, calculated: withCore / 100 }
 }
 
 export function priceParts(payload: unknown, percent: number) {

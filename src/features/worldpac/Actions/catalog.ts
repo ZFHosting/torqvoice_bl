@@ -5,7 +5,7 @@ import { assertInvoiceEditable, assertQuoteEditable } from '@/lib/document-lock.
 import { db } from '@/lib/db'
 import { withAuth } from '@/lib/with-auth'
 import { openCredentials } from '@/features/integrations/Lib/vault'
-import { launch, priceParts, parseExport } from '@/integrations/worldpac/protocol'
+import { costMismatch, launch, priceParts, parseExport } from '@/integrations/worldpac/protocol'
 import {
   active,
   digest,
@@ -162,6 +162,7 @@ export async function reviewCatalog(key: string) {
                 quantity: p.quantityReq,
                 available: p.quantityAvail,
                 list: p.listPrice,
+                mismatch: costMismatch(p),
               }))
             : [],
         lines: quote ? priceParts(quote.payload, s.markup) : [],

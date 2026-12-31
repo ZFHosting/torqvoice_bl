@@ -206,6 +206,14 @@ export function WorldpacPanel() {
                       {t('list')} {usd.format(p.list)}
                     </span>
                   )}
+                  {p.mismatch && (
+                    <p role="alert" className="w-full font-medium text-destructive">
+                      {t('mismatch', {
+                        supplied: usd.format(p.mismatch.supplied),
+                        calculated: usd.format(p.mismatch.calculated),
+                      })}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>

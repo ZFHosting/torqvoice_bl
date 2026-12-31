@@ -106,6 +106,7 @@ async function start(kind: 'work' | 'quote', id: string) {
         price: 10,
         quantityReq: 2,
         corePrice: 2,
+        subtotal: 30,
       },
     ],
   }
@@ -162,6 +163,7 @@ describe('Worldpac in TorqVoice', () => {
     )
     const review = (await catalog.reviewCatalog(s.remoteId)).data
     expect(review?.order?.orderID).toBe('AB1')
+    expect(review?.availability[0].mismatch).toEqual({ supplied: 30, calculated: 24 })
     const hash = review?.hash ?? ''
     expect(hash).toHaveLength(64)
     const results = await Promise.all([apply(s.remoteId, hash), apply(s.remoteId, hash)])

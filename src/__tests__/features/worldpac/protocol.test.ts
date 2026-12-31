@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from 'vitest'
-import { launch, priceParts, parseExport } from '@/integrations/worldpac/protocol'
+import { costMismatch, launch, priceParts, parseExport } from '@/integrations/worldpac/protocol'
 
 const part = {
   productID: 'P1',
@@ -11,6 +11,16 @@ const part = {
   corePrice: 2.5,
 }
 const payload = { referenceID: 'r1', quotes: [part] }
+it('flags a supplier subtotal mismatch without changing unit pricing', () => {
+  const line = { ...part, quantityReq: 1, corePrice: 0, price: 6.06, subtotal: 12.12 }
+  expect(costMismatch(line)).toEqual({ supplied: 12.12, calculated: 6.06 })
+  expect(priceParts({ ...payload, quotes: [line] }, 0)[0].total).toBe(6.06)
+})
+it('accepts a missing subtotal and totals with or without separate cores', () => {
+  expect(costMismatch(part)).toBeNull()
+  expect(costMismatch({ ...part, subtotal: 19.98 })).toBeNull()
+  expect(costMismatch({ ...part, subtotal: 24.98 })).toBeNull()
+})
 const creds = { username: 'test', apiKey: 'vendor-key', apiToken: 'shop-token', accountNo: '123' }
 afterEach(() => {
   vi.unstubAllGlobals()

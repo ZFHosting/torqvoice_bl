@@ -43,7 +43,9 @@ volume, custom networks, tunnel, portal and registration policy.
 4. Save and close the editor. Search by document number or title. Select an open work order
    or draft quote, launch the catalog, verify the VIN, and choose Export for pricing.
    Use Check for exports, verify quantities, unit costs, customer prices and cores,
-   then add the reviewed lines once. This changes the selected document even in QA.
+   then add the reviewed lines once. If the supplier subtotal differs from both the part cost
+   and the cost including cores, the review shows a warning. Check speedDIAL before proceeding.
+   Imports use unit costs and quantities. This changes the selected document even in QA.
    Reopen the document and check taxes and totals. Verify percentage fees, which follow the same calculation as the editor.
 5. Export & Submit in speedDIAL places a real order on a live account. An order callback
    records the receipt only. It never adds lines or submits another order. Use Export first

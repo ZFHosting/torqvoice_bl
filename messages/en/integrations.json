@@ -1251,6 +1251,7 @@
   "worldpacPanel": {
     "title": "Source parts",
     "availability": "Worldpac availability at export",
+    "mismatch": "Verify this part in speedDIAL before importing. Worldpac reported {supplied}. The unit cost times quantity plus cores comes to {calculated} before markup. TorqVoice uses the unit cost.",
     "requested": "{quantity} requested",
     "available": "{quantity} available",
     "list": "List price",
