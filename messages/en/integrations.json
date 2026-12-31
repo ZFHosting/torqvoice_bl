@@ -81,6 +81,7 @@
       "labor": "Labor times on work orders and quotes",
       "fluids": "Fluid types and capacities"
     },
+    "parts": { "worldpac": "Source parts from Worldpac" },
     "import": {
       "shopmonkey": "Import from Shopmonkey"
     },
@@ -1154,6 +1155,20 @@
         "keepMonthlyHelp": "Older backups are removed after each run, keeping the newest of each kind. Set a number to 0 to keep none of that kind."
       }
     },
+    "worldpac": {
+      "description": "Open speedDIAL with a VIN, review exported parts and record order confirmations.",
+      "fields": {
+        "apiKey": "Vendor API key",
+        "apiToken": "Shop API token",
+        "accountNo": "Worldpac account number",
+        "username": "speedDIAL username"
+      },
+      "settings": {
+        "markup": "Parts markup (%)",
+        "production": "Use live US account",
+        "productionHelp": "Leave off for US QA. Live speedDIAL users can place real orders."
+      }
+    },
     "shopmonkey": {
       "description": "Bring a workshop's history over from Shopmonkey: customers, vehicles, orders, invoices, payments, inspections and files. Read-only: nothing is ever changed in Shopmonkey.",
       "fields": {
@@ -1232,6 +1247,29 @@
     "restoredBySupport": "Torqvoice support did this at your request. Reason given: {reason}",
     "noReason": "none given",
     "restoredUndo": "A safety copy of the workshop as it was right before the restore was taken first and is kept for 90 days. Contact support to go back to it."
+  },
+  "worldpacPanel": {
+    "title": "Source parts",
+    "recent": "Resume recent exports (12 hours)",
+    "none": "No recent exports for your account.",
+    "help": "Save and close the document editor first. Select a document, open speedDIAL, use Export, then check for parts here. Keep this tab open. One export per session. Export & Submit places an order with Worldpac.",
+    "search": "Title or document number",
+    "find": "Find documents",
+    "empty": "No open work orders or draft quotes found.",
+    "work": "Work order",
+    "quote": "Quote",
+    "live": "Live US account. Orders placed in speedDIAL are real.",
+    "qa": "US QA account. Importing test parts will change the selected TorqVoice document.",
+    "open": "Open speedDIAL",
+    "refresh": "Check for exports",
+    "reset": "Leave session",
+    "order": "Worldpac order",
+    "cost": "Unit cost",
+    "apply": "Add reviewed parts without ordering",
+    "done": "Parts imported. Reopen the document to see updated totals.",
+    "waiting": "No export received yet.",
+    "busy": "Working…",
+    "failed": "Could not complete the request. Check permissions, connection and document status. Start a new session if the document changed or the session expired."
   },
   "shopmonkeyImport": {
     "customerType": "Customer type",

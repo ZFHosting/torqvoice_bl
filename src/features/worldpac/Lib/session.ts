@@ -1,0 +1,57 @@
+import { createHash } from 'node:crypto'
+import { z } from 'zod'
+import { db } from '@/lib/db'
+import { getFeatures, isCloudMode } from '@/lib/features'
+import { demoGuard } from '@/lib/demo'
+import { PermissionAction, PermissionSubject } from '@/lib/permissions'
+
+export const digest = (s: string) => createHash('sha256').update(s).digest('hex')
+export const source = 'worldpac'
+export const target = z.object({ kind: z.enum(['work', 'quote']), id: z.string().min(1).max(128) })
+export const ticket = target.extend({
+  ref: z.uuid(),
+  label: z.string().optional(),
+  version: z.string(),
+  markup: z.number(),
+  production: z.boolean(),
+  userId: z.string(),
+})
+export const hours = 12 * 60 * 60 * 1000
+export const requiredPermissions = [
+  PermissionSubject.SETTINGS,
+  PermissionSubject.SERVICES,
+  PermissionSubject.QUOTES,
+].map((subject) => ({ subject, action: PermissionAction.UPDATE }))
+requiredPermissions.push({ subject: PermissionSubject.VEHICLES, action: PermissionAction.READ })
+
+export async function active(organizationId: string) {
+  demoGuard()
+  if (isCloudMode() || !(await getFeatures(organizationId)).integrations)
+    throw new Error('Unavailable')
+  const row = await db.integrationConnection.findFirst({
+    where: { organizationId, connectorId: source, status: 'active' },
+  })
+  if (!row) throw new Error('Disconnected')
+  const settings = z
+    .object({
+      markup: z.coerce.number().min(0).max(1000).default(0),
+      production: z.boolean().default(false),
+    })
+    .parse(row.settings)
+  return { row, ...settings }
+}
+
+export async function getSession(org: string, connectionId: string, key: string) {
+  const row = await db.sourceRecord.findFirst({
+    where: {
+      organizationId: org,
+      connectionId,
+      source,
+      table: 'session',
+      remoteId: key,
+      createdAt: { gt: new Date(Date.now() - hours) },
+    },
+  })
+  if (!row) throw new Error('Expired')
+  return ticket.parse(row.payload)
+}

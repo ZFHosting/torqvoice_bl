@@ -1,0 +1,70 @@
+// @vitest-environment node
+import { afterEach, expect, it, vi } from 'vitest'
+import { launch, priceParts, parseExport } from '@/integrations/worldpac/protocol'
+
+const part = {
+  productID: 'P1',
+  brandID: 'ABC',
+  productDesc: 'Rotor',
+  quantityReq: 2,
+  price: 9.99,
+  corePrice: 2.5,
+}
+const payload = { referenceID: 'r1', quotes: [part] }
+const creds = { username: 'test', apiKey: 'vendor-key', apiToken: 'shop-token', accountNo: '123' }
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+it('marks up per unit, rounds half cents and passes the core through separately', () => {
+  expect(priceParts(payload, 50)).toMatchObject([
+    { unitCost: 9.99, unitPrice: 14.99, total: 29.98 },
+    { unitPrice: 2.5, total: 5, markupPercent: 0 },
+  ])
+})
+it.each([
+  { price: -2 },
+  { price: 1.123 },
+  { quantityReq: 0 },
+  { quantityReq: 1.5 },
+  { price: '1' },
+])('rejects invalid pricing or quantities %j', (bad) => {
+  expect(() => parseExport('quote', { ...payload, quotes: [{ ...part, ...bad }] }, 'r1')).toThrow()
+})
+it('rejects wrong references and order payloads on the quote endpoint', () => {
+  expect(() => parseExport('quote', payload, 'r2')).toThrow()
+  expect(() =>
+    parseExport('quote', { referenceID: 'r1', order: { orderID: 'order-1', orderLines: [] } }, 'r1')
+  ).toThrow()
+})
+it('launches a QA catalog only on the Worldpac host without exposing credentials', async () => {
+  const send = vi.fn(async (_url: string, _opts: RequestInit) =>
+    Response.json({
+      status: { code: 200 },
+      punchout: { url: 'https://invalid.example', token: 'tmp+token' },
+    })
+  )
+  vi.stubGlobal('fetch', send)
+  const url = new URL(
+    await launch(creds, false, 'https://shop.example', 'org', 'r1', 'secret', 'VIN123')
+  )
+  expect(url.origin).toBe('https://speeddial.worldpac.com')
+  expect(url.searchParams.get('vin')).toBe('VIN123')
+  expect(url.searchParams.get('token')).toBe('tmp+token')
+  expect(url.href).not.toMatch(/vendor-key|shop-token|secret/)
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(JSON.parse(String(send.mock.calls[0][1].body))).toMatchObject({
+    country: 'US QA',
+    referenceID: 'r1',
+    webhooks: {
+      quote: expect.stringContaining('kind=quote'),
+      order: expect.stringContaining('kind=order'),
+    },
+  })
+})
+it('rejects HTTP callback origins before sending credentials', async () => {
+  const send = vi.fn()
+  vi.stubGlobal('fetch', send)
+  await expect(launch(creds, true, 'http://shop.example', 'org', 'r1', 'key')).rejects.toThrow()
+  expect(send).not.toHaveBeenCalled()
+})
