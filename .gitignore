@@ -71,3 +71,5 @@ next-env.d.ts
 
 # fork: the Shopmonkey extract's staged files (a shop's own documents)
 /data/shopmonkey-staging/
+# fork: the generated demo catalog holds real VINs, wherever it is written
+worldpac-demo.jsonl

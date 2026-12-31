@@ -10,11 +10,11 @@ import { loadTaxApplies } from '@/features/settings/Lib/loadTaxApplies'
 import { retotalQuote } from '@/features/fork-records/Lib/retotalQuote.server'
 import { retotalServiceRecord } from '@/features/vehicles/Lib/retotalServiceRecord'
 import { priceParts } from '@/integrations/worldpac/protocol'
-import { openWork } from './session'
+import { importableWork } from './session'
 
 // Match the editor's fee calculation before the fork's reusable totals helper.
 // Read the settings and the lines in the same transaction as the export claim.
-async function refreshQuoteFee(tx: TxClient, organizationId: string, quoteId: string) {
+export async function refreshQuoteFee(tx: TxClient, organizationId: string, quoteId: string) {
   const labor = await tx.quoteLabor.findMany({
     where: { quoteId },
     select: { id: true, pricingType: true, hours: true, rate: true, total: true, excluded: true },
@@ -70,7 +70,10 @@ export async function appendParts(
     await refreshQuoteFee(tx, organizationId, id)
     await retotalQuote(id, tx)
   } else {
-    const changed = await tx.serviceRecord.updateMany({ where: { ...current, ...openWork }, data })
+    const changed = await tx.serviceRecord.updateMany({
+      where: { ...current, ...importableWork() },
+      data,
+    })
     if (changed.count !== 1) throw new Error('Document changed')
     await tx.servicePart.createMany({
       data: parts.map((p) => ({ ...p, serviceRecordId: id, taxable })),

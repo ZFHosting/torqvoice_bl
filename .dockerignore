@@ -9,6 +9,7 @@ plans
 public/uploads
 backups
 data/uploads
+**/worldpac-demo.jsonl
 .github
 .claude
 .vscode

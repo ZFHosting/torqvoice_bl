@@ -5,6 +5,7 @@ import { assertInvoiceEditable, assertQuoteEditable } from '@/lib/document-lock.
 import { db } from '@/lib/db'
 import { withAuth } from '@/lib/with-auth'
 import { openCredentials } from '@/features/integrations/Lib/vault'
+import { demoSecret, worldpacDemo } from '@/integrations/worldpac/demo'
 import { costMismatch, launch, priceParts, parseExport } from '@/integrations/worldpac/protocol'
 import {
   active,
@@ -15,7 +16,7 @@ import {
   target,
   ticket,
   hours,
-  openWork,
+  importableWork,
 } from '../Lib/session'
 
 export async function documents(search: string) {
@@ -30,7 +31,7 @@ export async function documents(search: string) {
           ...common,
           where: {
             organizationId,
-            ...openWork,
+            ...importableWork(),
             ...(q ? { OR: [{ title: filter }, { invoiceNumber: filter }] } : {}),
           },
           select: { id: true, title: true, invoiceNumber: true },
@@ -72,7 +73,7 @@ export async function startCatalog(input: z.infer<typeof target>) {
         kind === 'quote'
           ? await db.quote.findFirst({ where: { id, organizationId, status: 'draft' }, select })
           : await db.serviceRecord.findFirst({
-              where: { id, organizationId, ...openWork },
+              where: { id, organizationId, ...importableWork() },
               select,
             })
       if (!doc) throw new Error('Unavailable')
@@ -84,9 +85,10 @@ export async function startCatalog(input: z.infer<typeof target>) {
             select: { vin: true },
           })
         : null
-      const secret = randomBytes(32).toString('hex')
-      const remoteId = digest(secret)
       const ref = randomUUID()
+      const demo = worldpacDemo()
+      const secret = demo ? demoSecret(ref) : randomBytes(32).toString('hex')
+      const remoteId = digest(secret)
       if (!row.credentials) throw new Error('Disconnected')
       const payload = {
         credentialVersion: digest(row.credentials),
@@ -101,15 +103,17 @@ export async function startCatalog(input: z.infer<typeof target>) {
       }
       let catalog: Awaited<ReturnType<typeof launch>>
       try {
-        catalog = await launch(
-          openCredentials(row.credentials),
-          production,
-          process.env.NEXT_PUBLIC_APP_URL || '',
-          organizationId,
-          ref,
-          secret,
-          vehicle?.vin
-        )
+        catalog = demo
+          ? { url: '', expiresAt: Date.now() + hours }
+          : await launch(
+              openCredentials(row.credentials),
+              production,
+              process.env.NEXT_PUBLIC_APP_URL || '',
+              organizationId,
+              ref,
+              secret,
+              vehicle?.vin
+            )
       } catch {
         throw new Error('Worldpac session failed')
       }

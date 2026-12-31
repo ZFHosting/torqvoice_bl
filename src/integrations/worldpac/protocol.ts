@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { coreName, worldpacDemo } from './demo'
 
 const field = z.string().trim().min(1).max(256)
 const price = z.number().min(0).max(1_000_000).multipleOf(0.01)
@@ -76,7 +77,7 @@ export function priceParts(payload: unknown, percent: number) {
       }
     }
     const part = line(p.brandID + ' ' + p.productDesc, p.price, markupPercent)
-    return p.corePrice ? [part, line('Core – ' + p.productID, p.corePrice, 0)] : [part]
+    return p.corePrice ? [part, line(coreName(p), p.corePrice, 0)] : [part]
   })
 }
 
@@ -98,6 +99,8 @@ export async function launch(
   secret: string,
   vin?: string | null
 ) {
+  // The only request this connector makes. The connection test comes through here too.
+  if (worldpacDemo()) throw new Error('Demo mode')
   const callback = new URL('/api/webhooks/worldpac', appUrl)
   if (callback.protocol !== 'https:' || callback.username || callback.password)
     throw new Error('HTTPS required')

@@ -6,14 +6,18 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { recentSessions, documents, reviewCatalog, startCatalog } from '../Actions/catalog'
 import { importParts } from '../Actions/importParts'
+import { useConfirm } from '@/components/confirm-dialog'
+import { DemoCatalog } from '@/features/worldpac-demo/Components/DemoCatalog'
 
 type Data<T extends (...args: never[]) => Promise<{ data?: unknown }>> = NonNullable<
   Awaited<ReturnType<T>>['data']
 >
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 
-export function WorldpacPanel() {
+export function WorldpacPanel({ demo = false }: { demo?: boolean }) {
   const t = useTranslations('integrations.worldpacPanel')
+  const td = useTranslations('integrations.worldpacDemo')
+  const confirm = useConfirm()
   const [pending, run] = useTransition()
   const [search, setSearch] = useState('')
   const [results, setResults] = useState<Data<typeof documents>>([])
@@ -49,7 +53,7 @@ export function WorldpacPanel() {
       className="min-w-0 space-y-4 rounded-lg border p-4 break-words sm:p-5"
     >
       <h2 className="text-lg font-semibold">{t('title')}</h2>
-      <p className="text-sm text-muted-foreground">{t('help')}</p>
+      <p className="text-sm text-muted-foreground">{demo ? td('help') : t('help')}</p>
       {!session ? (
         <>
           <form
@@ -126,6 +130,7 @@ export function WorldpacPanel() {
                   perform(async () => {
                     const r = await startCatalog({ kind: d.kind, id: d.id })
                     if (!r.data) return failure(r)
+                    setReview(null)
                     setSession({ ...r.data, label: t(d.kind) + ' · ' + d.label })
                   })
                 }
@@ -138,7 +143,7 @@ export function WorldpacPanel() {
       ) : (
         <>
           <p className="font-medium">{session.label}</p>
-          <p>{session.production ? t('live') : t('qa')}</p>
+          <p>{demo ? td('session') : session.production ? t('live') : t('qa')}</p>
           <div className="flex flex-wrap gap-2">
             {session.url && (
               <Button asChild>
@@ -177,6 +182,18 @@ export function WorldpacPanel() {
               {t('reset')}
             </Button>
           </div>
+          {demo && !review?.hash && (
+            <DemoCatalog
+              sessionKey={session.remoteId}
+              onExported={() =>
+                perform(async () => {
+                  const r = await reviewCatalog(session.remoteId)
+                  if (!r.data) return failure(r)
+                  setReview(r.data)
+                })
+              }
+            />
+          )}
           {review?.order && (
             <div className="rounded border p-3">
               {t('order')} {review.order.orderID} · {review.order.statusDescription}
@@ -243,14 +260,23 @@ export function WorldpacPanel() {
                 type="button"
                 className="h-auto whitespace-normal"
                 disabled={pending}
-                onClick={() =>
+                onClick={async () => {
+                  if (
+                    demo &&
+                    !(await confirm({
+                      title: td('confirmTitle'),
+                      description: td('confirmText', { document: session.label }),
+                      confirmLabel: td('confirm'),
+                    }))
+                  )
+                    return
                   perform(async () => {
                     if (!review.hash) return
                     const r = await importParts(session.remoteId, review.hash)
                     if (!r.success) return failure(r)
                     setReview({ ...review, imported: true })
                   })
-                }
+                }}
               >
                 {t('apply')}
               </Button>

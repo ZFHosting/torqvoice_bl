@@ -14,6 +14,9 @@ import { reauthRequirement } from '@/lib/reauth.server'
 import { FeatureLocked } from '../../feature-locked-message'
 import { ConnectionSettings } from './connection-settings'
 import { WorldpacPanel } from '@/features/worldpac/Components/WorldpacPanel'
+import { worldpacDemo } from '@/integrations/worldpac/demo'
+import { DemoNotice } from '@/features/worldpac-demo/Components/DemoNotice'
+import { DemoCleanup } from '@/features/worldpac-demo/Components/DemoCleanup'
 import { ShopmonkeyImportPanel } from '@/features/shopmonkey-import/Components/ShopmonkeyImportPanel'
 import { settingsPageTitle } from '@/lib/page-title'
 
@@ -65,7 +68,14 @@ export default async function IntegrationConnectionPage({
   // fork: the Shopmonkey import's own panels (M8), under its connection once it's live.
   const live = view.data.connection?.status === 'active' || view.data.connection?.status === 'error'
   const content =
-    view.data.connection?.status === 'active' && manifest.id === 'worldpac' ? (
+    // Worldpac's demo mode replaces the credentials form, so a trial cannot change a stored connection.
+    manifest.id === 'worldpac' && worldpacDemo() ? (
+      <div className="space-y-4">
+        <DemoNotice />
+        <WorldpacPanel demo />
+        <DemoCleanup />
+      </div>
+    ) : view.data.connection?.status === 'active' && manifest.id === 'worldpac' ? (
       <>
         {settings}
         <WorldpacPanel />
