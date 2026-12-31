@@ -246,7 +246,8 @@ date; the original Shopmonkey PDF (optional, `downloadInvoicePdfs`) keeps the ex
 ### 6.2 Lines
 
 Every Shopmonkey service becomes a `WorkJob` (X2), and its lines point to it through `jobId`.
-`ordinal` sets the order.
+`ordinal` sets the order (some are a time in milliseconds, too large for the column: that order's jobs are numbered by
+their place instead).
 
 | Shopmonkey line | Torqvoice | Field rules |
 | --- | --- | --- |

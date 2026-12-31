@@ -48,6 +48,36 @@ const asRecord = (rows: OrderRows | null) => {
   return rows
 }
 
+describe('services whose ordinal is a time in milliseconds', () => {
+  const ordinals = (values: number[]) => {
+    const services = fixtures.order_service
+      .filter((s) => s.orderId === 'syn_ord_1003')
+      .map((s, i) => ({ ...structuredClone(s), name: `Service ${i}`, ordinal: values[i] }))
+    const { rows } = transformOrder(
+      fixture('order', 'syn_ord_1003'),
+      { services, vehicleOwnerRemoteId: null, taxConfig, userNames, authorizations: [] },
+      context(),
+      NOW
+    )
+    return asRecord(rows).jobs.map((j) => [j.job.name, j.job.ordinal])
+  }
+
+  it('are numbered by their place, in the order Shopmonkey lists them', () => {
+    expect(ordinals([1769709898326, 0, 1769709898323, 1])).toEqual([
+      ['Service 1', 0],
+      ['Service 3', 1],
+      ['Service 2', 2],
+      ['Service 0', 3],
+    ])
+  })
+
+  it('leave ordinals that fit as they are', () => {
+    expect(ordinals([7, 2, 5, 2_147_483_647]).map(([, ordinal]) => ordinal)).toEqual([
+      2, 5, 7, 2_147_483_647,
+    ])
+  })
+})
+
 describe('the complex invoice (order 1003)', () => {
   const result = run('syn_ord_1003', { owner: 'syn_cus_1' })
   const rows = asRecord(result.rows)

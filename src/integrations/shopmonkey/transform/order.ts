@@ -187,6 +187,9 @@ function title(order: Row, services: Row[]): string {
   )
 }
 
+/** The largest value a PostgreSQL `integer` column holds. */
+const MAX_INT4 = 2_147_483_647
+
 function money(order: Row, jobs: JobRows[], taxConfig: Row | null, warnings: Warning[]): Money {
   const remoteId = String(order.id)
   const counted = jobs.filter((j) => j.counts)
@@ -294,19 +297,24 @@ export function transformOrder(
   const leftOut = new Set(unmapped)
 
   const tax = inputs.taxConfig
-  const jobs = [...inputs.services]
-    .sort((a, b) => (num(a.ordinal) ?? 0) - (num(b.ordinal) ?? 0))
-    .map((service) => {
-      const result = transformService(
-        service,
-        ctx,
-        tax?.epaTaxable === true,
-        tax?.shopSuppliesTaxable === true
-      )
-      warnings.push(...result.warnings)
-      for (const field of result.unmapped) leftOut.add(field)
-      return result.rows
-    })
+  const services = [...inputs.services].sort(
+    (a, b) => (num(a.ordinal) ?? 0) - (num(b.ordinal) ?? 0)
+  )
+  // Shopmonkey sometimes stores the time in milliseconds as a service's ordinal, too large for `WorkJob.ordinal`. Such
+  // an order's jobs are numbered by their place instead: the order they are listed in stays the same.
+  const oversized = services.some((s) => Math.abs(num(s.ordinal) ?? 0) > MAX_INT4)
+  const jobs = services.map((service, index) => {
+    const result = transformService(
+      service,
+      ctx,
+      tax?.epaTaxable === true,
+      tax?.shopSuppliesTaxable === true
+    )
+    warnings.push(...result.warnings)
+    for (const field of result.unmapped) leftOut.add(field)
+    if (oversized) result.rows.job.ordinal = index
+    return result.rows
+  })
   const totals = money(order, jobs, tax, warnings)
   const vehicleRemote = str(order.vehicleId)
   const customerRemote = str(order.customerId)
