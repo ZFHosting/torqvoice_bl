@@ -238,6 +238,7 @@
     "shopmonkey_extract": "Fetched from Shopmonkey",
     "shopmonkey_import": "Imported from Shopmonkey",
     "shopmonkey_import_undo": "Shopmonkey import undone",
+    "worldpac_launch": "Opened the Worldpac catalog",
     "shopmonkey_cutover": "Cut over from Shopmonkey",
     "shopmonkey_sync_delete": "Deleted by the Shopmonkey sync",
     "contact_create": "Contact added",
