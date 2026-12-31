@@ -8,7 +8,7 @@
  * Its own workshop, removed again. SYNTHETIC fixtures: extracts against the mock Shopmonkey.
  */
 import { randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ConnectorContext } from '@/features/integrations/Lib/types'
 import { createMockShopmonkey } from '../features/integrations/shopmonkey/mockServer'
 import { createWorkshop, extractInto, guardTestDatabase, NOW } from './shopmonkeyLoadHarness'
@@ -279,6 +279,71 @@ describe('the ten-minute delta', () => {
 
   it('loads nothing when nothing changed', async () => {
     expect((await runDelta()).summary).toBe('0 records changed in Shopmonkey; nothing changed')
+  })
+  it('upgrades staged archives once, preserves invoice lines, and restores workflow on reopen', async () => {
+    const transformer = await import('@/integrations/shopmonkey/transform/order')
+    const original = transformer.transformOrder
+    const remoteId = 'syn_ord_1002'
+    const id = await localOf('ServiceRecord', 'order', remoteId)
+    const read = () =>
+      db.serviceRecord.findUniqueOrThrow({
+        where: { id },
+        select: {
+          status: true,
+          customStatusId: true,
+          customStatusSince: true,
+          customStatus: { select: { name: true, stage: true } },
+          totalAmount: true,
+          manuallyPaid: true,
+          partItems: { select: { id: true }, orderBy: { id: 'asc' } },
+          payments: { select: { id: true }, orderBy: { id: 'asc' } },
+        },
+      })
+    const before = await read()
+    // Reproduce a pre-upgrade sync with the actual archived source payload and checksum.
+    const spy = vi
+      .spyOn(transformer, 'transformOrder')
+      .mockImplementation((order, ...args) => original({ ...order, archived: false }, ...args))
+    try {
+      mock.changeAt('order', remoteId, '2026-02-02T09:00:00.000Z', { archived: true })
+      expect((await runDelta()).summary).toContain('loaded')
+    } finally {
+      spy.mockRestore()
+    }
+    const legacy = await read()
+    const current = await state()
+    const lastLoad = { ...(current.lastLoad as Record<string, boolean>) }
+    delete lastLoad.orderArchiveMapped
+    await db.integrationConnection.update({
+      where: { id: shop.connectionId },
+      data: { state: { ...current, lastLoad } },
+    })
+    expect((await runDelta()).summary).toContain('0 records changed in Shopmonkey; loaded')
+    const archived = await read()
+    expect(archived).toMatchObject({
+      ...legacy,
+      status: 'completed',
+      customStatusId: expect.any(String),
+      customStatusSince: null,
+      customStatus: { name: 'Archived', stage: 'completed' },
+    })
+    expect((await runDelta()).summary).toContain('nothing changed')
+    for (const flag of [false, true, false]) {
+      mock.change('order', remoteId, { archived: flag })
+      await webhook.receive(
+        delivery({ operation: 'UPDATE', table: 'order', data: { id: remoteId } })(),
+        await ctx()
+      )
+      await runQueued('refetch')
+      const expected = flag ? archived : before
+      expect(await read()).toMatchObject({
+        status: expected.status,
+        customStatusId: expected.customStatusId,
+        customStatusSince: expected.customStatusSince,
+        totalAmount: before.totalAmount,
+        manuallyPaid: before.manuallyPaid,
+      })
+    }
   })
 })
 

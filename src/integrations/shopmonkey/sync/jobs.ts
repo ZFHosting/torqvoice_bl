@@ -61,7 +61,7 @@ async function currentState(scope: Scope) {
   return {
     state: ((row?.state as Record<string, unknown>) ?? {}) as {
       extract?: ExtractState
-      lastLoad?: unknown
+      lastLoad?: { orderArchiveMapped?: boolean }
       cutover?: CutoverState
       syncPending?: boolean
     },
@@ -246,8 +246,27 @@ export function createSyncJobs(deps: SyncJobDeps) {
       if (!result.done) return { rescheduleInSeconds: 1 }
       const changed = changedRecords(result.state)
       if (changed) await deps.extractFinished(ctx, result.state)
-      const pending = (await currentState(scope)).state.syncPending === true
-      const load = changed || pending ? await syncLoad(ctx) : 'nothing changed'
+      const { state: latest } = await currentState(scope)
+      // Old loads retained the flag only in the staged JSON. Account for
+      // those orders once, even when the remote watermark has not moved.
+      const upgrade =
+        !changed &&
+        !latest.syncPending &&
+        latest.lastLoad &&
+        latest.lastLoad.orderArchiveMapped === undefined &&
+        (await db.sourceRecord.findFirst({
+          where: {
+            organizationId: scope.organizationId,
+            source: 'shopmonkey',
+            table: 'order',
+            localEntity: 'ServiceRecord',
+            remoteDeletedAt: null,
+            payload: { path: ['archived'], equals: true },
+          },
+          select: { id: true },
+        }))
+      const load =
+        changed || latest.syncPending || upgrade ? await syncLoad(ctx) : 'nothing changed'
       return { summary: `${changed} records changed in Shopmonkey; ${load}` }
     } catch (err) {
       const later = rateLimited(err)

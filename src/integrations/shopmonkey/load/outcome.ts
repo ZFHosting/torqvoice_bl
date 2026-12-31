@@ -81,6 +81,7 @@ export function groupWarnings(warnings: Warning[]): Record<string, WarningGroup>
 }
 
 export interface LastLoad {
+  orderArchiveMapped?: boolean
   runId: string
   finishedAt: string
   counts: Record<string, Counts>
@@ -104,6 +105,7 @@ export async function saveLastLoad(
   run: { runId: string; issued: number; issueFailed: number; now?: Date }
 ): Promise<LastLoad> {
   const lastLoad: LastLoad = {
+    orderArchiveMapped: !lc.failures.some((f) => f.table === 'order'),
     runId: run.runId,
     finishedAt: (run.now ?? new Date()).toISOString(),
     counts: lc.counts,

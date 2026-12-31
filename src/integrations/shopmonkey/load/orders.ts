@@ -34,6 +34,7 @@ import {
   noteWritten,
 } from './links'
 import { staged, stagedAll, writeCustomFields } from './people'
+import { archiveId, ensureArchiveStatus, upgradeArchived } from './orderArchive'
 import { upsertLinked } from './upsert'
 
 interface ChildIndex {
@@ -167,6 +168,8 @@ export async function loadOrders(lc: LoadContext): Promise<OrdersResult> {
       (a.remoteId < b.remoteId ? -1 : 1)
   )
   let createdServiceRecords = 0
+  const archiveStatusId = archiveId(lc.scope.organizationId)
+  let archiveReady = false
 
   /** An order that isn't a work order here keeps its payments and files in the archive: said so (M6). */
   const notOnWorkOrder = (orderId: string) => {
@@ -203,7 +206,14 @@ export async function loadOrders(lc: LoadContext): Promise<OrdersResult> {
     )
     const result = transformOrder(
       order.payload,
-      { services, vehicleOwnerRemoteId: owner, taxConfig, userNames, authorizations },
+      {
+        services,
+        vehicleOwnerRemoteId: owner,
+        taxConfig,
+        userNames,
+        authorizations,
+        archiveStatusId,
+      },
       lc.transform,
       lc.now
     )
@@ -232,15 +242,28 @@ export async function loadOrders(lc: LoadContext): Promise<OrdersResult> {
     }
     // Everything the rows depend on: the order, its children, the vehicle's owner, its status's stage, and the
     // local rows it points at (a vehicle or technician created again re-points it).
-    const hash = payloadHash({
+    const dependencies = {
       order: order.payloadHash,
       services: children(index.services).map((c) => c.hash),
       payments: children(index.payments).map((c) => c.hash),
       authorizations: children(index.authorizations).map((c) => c.hash),
       owner,
       stage: lc.transform.settings.statusStageMap[workflow] ?? null,
-      ids: foreignKeys(rows),
-    })
+    }
+    const hash = payloadHash({ ...dependencies, ids: foreignKeys(rows) })
+    const legacyHash =
+      rows.kind === 'serviceRecord' && order.payload.archived === true
+        ? payloadHash({
+            ...dependencies,
+            ids: foreignKeys({
+              ...rows,
+              record: {
+                ...rows.record,
+                customStatusId: workflow ? lc.transform.resolve('workflow_status', workflow) : null,
+              },
+            }),
+          })
+        : null
     const paymentRows = await payloads(
       lc,
       'payment',
@@ -303,6 +326,9 @@ export async function loadOrders(lc: LoadContext): Promise<OrdersResult> {
       }
 
       const record = rows.record
+      if (legacyHash && !archiveReady) await ensureArchiveStatus(tx, lc)
+      const upgraded =
+        legacyHash && (await upgradeArchived(tx, lc, order.remoteId, legacyHash, hash))
       let created = false
       // Looked up before the work order is written: writing it moves the archive's mapping of this order from the
       // quote to the work order, and after a restore (no links) the mapping is the only way to the quote.
@@ -365,7 +391,7 @@ export async function loadOrders(lc: LoadContext): Promise<OrdersResult> {
         localId,
         pending
       )
-      if (outcome === 'unchanged') return outcome
+      if (outcome === 'unchanged') return upgraded ? 'updated' : outcome
       createdRecord = created
 
       await writeJobs(tx, lc, { serviceRecordId: localId }, rows.jobs)
@@ -483,6 +509,7 @@ export async function loadOrders(lc: LoadContext): Promise<OrdersResult> {
     })
     if (rows.kind === 'quote') notOnWorkOrder(order.remoteId)
     else if (committed) {
+      if (legacyHash) archiveReady = true
       // M6: each of a work order's payments, loaded or left out and why. After the unit and every run, so an
       // unchanged order (its unit returns before its payments) and a payment loaded since are both said.
       // Their warnings too, here rather than in the unit: an unchanged order's would drop out of the report.

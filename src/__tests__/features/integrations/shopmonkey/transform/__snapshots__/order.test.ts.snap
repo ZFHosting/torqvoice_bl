@@ -268,7 +268,6 @@ exports[`a repair order (order 1002) > takes its workflow status’s stage, its 
     },
   },
   "unmapped": [
-    "archived",
     "companyId",
     "hasPayments",
     "invoiceLockState",
@@ -651,7 +650,6 @@ exports[`an invoice billed to the vehicle’s previous owner (order 1004) > sets
     },
   },
   "unmapped": [
-    "archived",
     "companyId",
     "hasPayments",
     "invoiceLockState",
@@ -1167,7 +1165,6 @@ Rotors within spec.",
     },
   },
   "unmapped": [
-    "archived",
     "companyId",
     "fees.companyId",
     "fees.createdDate",

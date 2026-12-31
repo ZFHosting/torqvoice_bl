@@ -61,9 +61,9 @@ export const ORDER_FIELDS: FieldSpec = {
     'messagedDate',
     'customFields',
     'deleted',
+    'archived',
   ],
   archive: [
-    'archived',
     'companyId',
     'deletedDate',
     'deletedReason',
@@ -88,6 +88,7 @@ export const ORDER_FIELDS: FieldSpec = {
 export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'rejected' | 'expired'
 
 export interface OrderInputs {
+  archiveStatusId?: string
   services: Row[]
   /** Shopmonkey's id of the vehicle's current owner (§3): the order's customer is set only when different. */
   vehicleOwnerRemoteId: string | null
@@ -344,6 +345,7 @@ export function transformOrder(
   }
 
   if (order.status === 'Estimate') {
+    if (order.archived != null) leftOut.add('archived')
     return {
       rows: {
         kind: 'quote',
@@ -373,7 +375,8 @@ export function transformOrder(
   // A RepairOrder takes its workflow status's stage; an Invoice, or anything completed, is completed.
   const workflowStatus = str(order.workflowStatusId)
   let status: Stage = 'completed'
-  if (order.status !== 'Invoice' && !date(order.completedDate)) {
+  const archived = order.archived === true
+  if (!archived && order.status !== 'Invoice' && !date(order.completedDate)) {
     const mapped = workflowStatus ? ctx.settings.statusStageMap[workflowStatus] : undefined
     if (!mapped) {
       warnings.push(
@@ -442,8 +445,12 @@ export function transformOrder(
         // PROVISIONAL(M0:S4): whether `recommendation` prints on Shopmonkey's invoice is unconfirmed.
         invoiceNotes: str(order.recommendation),
         status,
-        customStatusId: workflowStatus ? ctx.resolve('workflow_status', workflowStatus) : null,
-        customStatusSince: date(order.workflowStatusDate),
+        customStatusId: archived
+          ? (inputs.archiveStatusId ?? null)
+          : workflowStatus
+            ? ctx.resolve('workflow_status', workflowStatus)
+            : null,
+        customStatusSince: archived ? null : date(order.workflowStatusDate),
         serviceDate: serviceDate ?? now,
         createdAt: date(order.createdDate) ?? undefined,
         invoiceDate: isInvoice ? invoiced : null,

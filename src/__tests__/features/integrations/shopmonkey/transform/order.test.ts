@@ -20,9 +20,10 @@ const userNames = {
 
 function run(
   orderId: string,
-  opts: { owner?: string | null; stageMap?: Record<string, never> } = {}
+  opts: { archived?: boolean; owner?: string | null; stageMap?: Record<string, never> } = {}
 ) {
   const order = fixture('order', orderId)
+  if (opts.archived !== undefined) order.archived = opts.archived
   const services = fixtures.order_service
     .filter((s) => s.orderId === orderId)
     .map((s) => structuredClone(s))
@@ -37,7 +38,14 @@ function run(
   })
   return transformOrder(
     order,
-    { services, vehicleOwnerRemoteId: opts.owner ?? null, taxConfig, userNames, authorizations },
+    {
+      archiveStatusId: 'archive-id',
+      services,
+      vehicleOwnerRemoteId: opts.owner ?? null,
+      taxConfig,
+      userNames,
+      authorizations,
+    },
     ctx,
     NOW
   )
@@ -433,5 +441,26 @@ describe('order details', () => {
     expect(result.unmapped).toEqual(
       expect.arrayContaining(['order_service.taxPercent', 'labors.costTotalCents'])
     )
+  })
+})
+
+describe('Shopmonkey archive flag', () => {
+  it.each(['syn_ord_1002', 'syn_ord_1003'])('only overrides the workflow on %s', (id) => {
+    const original = asRecord(run(id, { archived: false }).rows)
+    const archived = asRecord(run(id, { archived: true }).rows)
+    expect(archived).toEqual({
+      ...original,
+      record: {
+        ...original.record,
+        status: 'completed',
+        customStatusId: 'archive-id',
+        customStatusSince: null,
+      },
+    })
+  })
+  it('keeps estimates as quotes with their original status', () => {
+    const original = run('syn_ord_1001', { archived: false }).rows
+    expect(original?.kind).toBe('quote')
+    expect(run('syn_ord_1001', { archived: true }).rows).toEqual(original)
   })
 })
