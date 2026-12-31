@@ -1,6 +1,7 @@
 'use server'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { assertInvoiceEditable, assertQuoteEditable } from '@/lib/document-lock.server'
 import { db } from '@/lib/db'
 import { withAuth } from '@/lib/with-auth'
 import { openCredentials } from '@/features/integrations/Lib/vault'
@@ -14,6 +15,7 @@ import {
   target,
   ticket,
   hours,
+  openWork,
 } from '../Lib/session'
 
 export async function documents(search: string) {
@@ -28,7 +30,7 @@ export async function documents(search: string) {
           ...common,
           where: {
             organizationId,
-            status: { not: 'completed' },
+            ...openWork,
             ...(q ? { OR: [{ title: filter }, { invoiceNumber: filter }] } : {}),
           },
           select: { id: true, title: true, invoiceNumber: true },
@@ -70,10 +72,12 @@ export async function startCatalog(input: z.infer<typeof target>) {
         kind === 'quote'
           ? await db.quote.findFirst({ where: { id, organizationId, status: 'draft' }, select })
           : await db.serviceRecord.findFirst({
-              where: { id, organizationId, status: { not: 'completed' } },
+              where: { id, organizationId, ...openWork },
               select,
             })
       if (!doc) throw new Error('Unavailable')
+      if (kind === 'quote') await assertQuoteEditable(id, organizationId)
+      else await assertInvoiceEditable(id, organizationId)
       const vehicle = doc.vehicleId
         ? await db.vehicle.findFirst({
             where: { id: doc.vehicleId, organizationId },
@@ -83,7 +87,9 @@ export async function startCatalog(input: z.infer<typeof target>) {
       const secret = randomBytes(32).toString('hex')
       const remoteId = digest(secret)
       const ref = randomUUID()
+      if (!row.credentials) throw new Error('Disconnected')
       const payload = {
+        credentialVersion: digest(row.credentials),
         kind,
         id,
         ref,
@@ -93,9 +99,9 @@ export async function startCatalog(input: z.infer<typeof target>) {
         label: doc.title,
         version: doc.updatedAt.toISOString(),
       }
-      let url: string
+      let catalog: Awaited<ReturnType<typeof launch>>
       try {
-        url = await launch(
+        catalog = await launch(
           openCredentials(row.credentials),
           production,
           process.env.NEXT_PUBLIC_APP_URL || '',
@@ -107,6 +113,7 @@ export async function startCatalog(input: z.infer<typeof target>) {
       } catch {
         throw new Error('Worldpac session failed')
       }
+      const stored = { ...payload, expiresAt: catalog.expiresAt }
       await db.sourceRecord.create({
         data: {
           organizationId,
@@ -114,11 +121,11 @@ export async function startCatalog(input: z.infer<typeof target>) {
           source,
           table: 'session',
           remoteId,
-          payload,
-          payloadHash: digest(JSON.stringify(payload)),
+          payload: stored,
+          payloadHash: digest(JSON.stringify(stored)),
         },
       })
-      return { url, remoteId, production }
+      return { url: catalog.url, remoteId, production }
     },
     { requiredPermissions, audit: { action: 'worldpac.launch', entity: 'IntegrationConnection' } }
   )
@@ -132,7 +139,7 @@ export async function reviewCatalog(key: string) {
         .regex(/^[0-9a-f]{64}$/)
         .parse(key)
       const { row, production } = await active(organizationId)
-      const s = await getSession(organizationId, row.id, remoteId)
+      const s = await getSession(organizationId, row, remoteId)
       if (s.userId !== userId || s.production !== production) throw new Error('Unavailable')
       const rows = await db.sourceRecord.findMany({
         where: {
@@ -145,8 +152,18 @@ export async function reviewCatalog(key: string) {
       })
       const quote = rows.find((r) => r.table === 'quote')
       const order = rows.find((r) => r.table === 'order')
+      const offered = quote ? parseExport('quote', quote.payload, s.ref) : null
       const receipt = order ? parseExport('order', order.payload, s.ref) : null
       return {
+        availability:
+          offered && 'quotes' in offered
+            ? offered.quotes.map((p) => ({
+                partNumber: p.productID,
+                quantity: p.quantityReq,
+                available: p.quantityAvail,
+                list: p.listPrice,
+              }))
+            : [],
         lines: quote ? priceParts(quote.payload, s.markup) : [],
         hash: quote?.payloadHash,
         imported: Boolean(quote?.loadedHash),
@@ -186,7 +203,11 @@ export async function recentSessions() {
         .filter((s) => received.has(s.remoteId))
         .flatMap((s) => {
           const info = ticket.parse(s.payload)
-          return info.production === production && info.userId === userId
+          return info.production === production &&
+            info.userId === userId &&
+            info.expiresAt > Date.now() &&
+            row.credentials &&
+            info.credentialVersion === digest(row.credentials)
             ? [
                 {
                   remoteId: s.remoteId,

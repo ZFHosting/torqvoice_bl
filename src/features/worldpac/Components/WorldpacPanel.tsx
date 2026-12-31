@@ -1,6 +1,7 @@
 'use client'
 import { useState, useTransition } from 'react'
 import { useTranslations } from 'next-intl'
+import { roundMoney } from '@/lib/money'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { recentSessions, documents, reviewCatalog, startCatalog } from '../Actions/catalog'
@@ -22,6 +23,16 @@ export function WorldpacPanel() {
   const [review, setReview] = useState<Data<typeof reviewCatalog> | null>(null)
   const [recent, setRecent] = useState<Data<typeof recentSessions>>([])
   const [notice, setNotice] = useState('')
+  function failure(result: { error?: string; forbidden?: boolean }) {
+    if (result.forbidden) return setNotice(t('forbidden'))
+    if (result.error === 'Document changed') return setNotice(t('stale'))
+    if (result.error === 'Worldpac requires USD') return setNotice(t('currency'))
+    if (result.error === 'Expired') return setNotice(t('expired'))
+    if (result.error === 'Worldpac session failed') return setNotice(t('sessionFailed'))
+    if (result.error === 'Export not available' || result.error === 'Already imported')
+      return setNotice(t('checkAgain'))
+    setNotice(t('failed'))
+  }
   function perform(task: () => Promise<void>) {
     setNotice('')
     run(async () => {
@@ -33,18 +44,21 @@ export function WorldpacPanel() {
     })
   }
   return (
-    <section className="space-y-4 rounded-lg border p-5">
+    <section
+      aria-label={t('title')}
+      className="min-w-0 space-y-4 rounded-lg border p-4 break-words sm:p-5"
+    >
       <h2 className="text-lg font-semibold">{t('title')}</h2>
       <p className="text-sm text-muted-foreground">{t('help')}</p>
       {!session ? (
         <>
           <form
-            className="flex gap-2"
+            className="flex flex-col gap-2 sm:flex-row"
             onSubmit={(e) => {
               e.preventDefault()
               perform(async () => {
                 const r = await documents(search)
-                if (!r.data) throw new Error()
+                if (!r.data) return failure(r)
                 setResults(r.data)
                 if (!r.data.length) setNotice(t('empty'))
               })
@@ -68,7 +82,7 @@ export function WorldpacPanel() {
             onClick={() =>
               perform(async () => {
                 const r = await recentSessions()
-                if (!r.data) throw new Error()
+                if (!r.data) return failure(r)
                 setRecent(r.data)
                 if (!r.data.length) setNotice(t('none'))
               })
@@ -80,13 +94,13 @@ export function WorldpacPanel() {
             <Button
               key={d.remoteId}
               variant="ghost"
-              className="block w-full truncate text-left"
+              className="h-auto w-full justify-start whitespace-normal break-all text-left"
               type="button"
               disabled={pending}
               onClick={() =>
                 perform(async () => {
                   const r = await reviewCatalog(d.remoteId)
-                  if (!r.data) throw new Error()
+                  if (!r.data) return failure(r)
                   setReview(r.data)
                   setSession({
                     url: '',
@@ -103,7 +117,7 @@ export function WorldpacPanel() {
           <div className="max-h-72 overflow-auto">
             {results.map((d) => (
               <Button
-                className="block w-full truncate text-left"
+                className="h-auto w-full justify-start whitespace-normal break-all text-left"
                 variant="ghost"
                 type="button"
                 disabled={pending}
@@ -111,7 +125,7 @@ export function WorldpacPanel() {
                 onClick={() =>
                   perform(async () => {
                     const r = await startCatalog({ kind: d.kind, id: d.id })
-                    if (!r.data) throw new Error()
+                    if (!r.data) return failure(r)
                     setSession({ ...r.data, label: t(d.kind) + ' · ' + d.label })
                   })
                 }
@@ -140,7 +154,7 @@ export function WorldpacPanel() {
               onClick={() =>
                 perform(async () => {
                   const r = await reviewCatalog(session.remoteId)
-                  if (!r.data) throw new Error()
+                  if (!r.data) return failure(r)
                   setReview(r.data)
                   if (!r.data.lines.length && !r.data.order) setNotice(t('waiting'))
                 })
@@ -173,6 +187,29 @@ export function WorldpacPanel() {
               ))}
             </div>
           )}
+          {review && review.availability.length > 0 && (
+            <div className="rounded-lg bg-muted p-3 text-sm">
+              <p className="font-medium">{t('availability')}</p>
+              {review.availability.map((p, i) => (
+                <div className="flex flex-wrap gap-x-3" key={p.partNumber + String(i)}>
+                  <span>{p.partNumber}</span>
+                  <span>{t('requested', { quantity: p.quantity })}</span>
+                  {p.available != null && (
+                    <span
+                      className={p.available < p.quantity ? 'font-medium text-destructive' : ''}
+                    >
+                      {t('available', { quantity: p.available })}
+                    </span>
+                  )}
+                  {p.list != null && (
+                    <span>
+                      {t('list')} {usd.format(p.list)}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
           {review?.lines.map((p, i) => (
             <div className="border-t py-2" key={p.partNumber + String(i)}>
               <p>
@@ -184,18 +221,25 @@ export function WorldpacPanel() {
               </p>
             </div>
           ))}
+          {review && review.lines.length > 0 && (
+            <p className="font-semibold">
+              {t('subtotal')}{' '}
+              {usd.format(roundMoney(review.lines.reduce((sum, line) => sum + line.total, 0)))}
+            </p>
+          )}
           {review?.imported ? (
             <p>{t('done')}</p>
           ) : (
             review?.hash && (
               <Button
                 type="button"
+                className="h-auto whitespace-normal"
                 disabled={pending}
                 onClick={() =>
                   perform(async () => {
                     if (!review.hash) return
                     const r = await importParts(session.remoteId, review.hash)
-                    if (!r.success) throw new Error()
+                    if (!r.success) return failure(r)
                     setReview({ ...review, imported: true })
                   })
                 }

@@ -3,10 +3,7 @@ import { z } from 'zod'
 import { db } from '@/lib/db'
 import { withAuth } from '@/lib/with-auth'
 import { assertInvoiceEditable, assertQuoteEditable } from '@/lib/document-lock.server'
-import { loadTaxApplies } from '@/features/settings/Lib/loadTaxApplies'
-import { retotalQuote } from '@/features/fork-records/Lib/retotalQuote.server'
-import { retotalServiceRecord } from '@/features/vehicles/Lib/retotalServiceRecord'
-import { priceParts } from '@/integrations/worldpac/protocol'
+import { appendParts } from '../Lib/append'
 import { active, getSession, requiredPermissions, source } from '../Lib/session'
 
 export async function importParts(key: string, hash: string) {
@@ -16,7 +13,7 @@ export async function importParts(key: string, hash: string) {
       const remoteId = hex.parse(key)
       const payloadHash = hex.parse(hash)
       const { row, production } = await active(organizationId)
-      const s = await getSession(organizationId, row.id, remoteId)
+      const s = await getSession(organizationId, row, remoteId)
       if (s.userId !== userId || s.production !== production) throw new Error('Unavailable')
       const { kind, id } = s
       if (kind === 'quote') await assertQuoteEditable(id, organizationId)
@@ -39,45 +36,13 @@ export async function importParts(key: string, hash: string) {
             data: {
               loadedHash: payloadHash,
               localId: id,
-              localEntity: kind === 'quote' ? 'Quote' : 'ServiceRecord',
+              // A supplier export is not the document's original Shopmonkey source.
+              localEntity: kind === 'quote' ? 'WorldpacQuote' : 'WorldpacWorkOrder',
             },
           })
           if (claim.count !== 1) throw new Error('Already imported')
           const current = { id, organizationId, updatedAt: new Date(s.version) }
-          const taxable = (await loadTaxApplies(organizationId, tx)).parts
-          // Supplier lines are unstocked. Never deduct on-hand inventory for a catalog selection.
-          const parts = priceParts(record.payload, s.markup)
-          if (kind === 'quote') {
-            const changed = await tx.quote.updateMany({
-              where: { ...current, status: 'draft' },
-              data: { updatedAt: new Date() },
-            })
-            if (changed.count !== 1) throw new Error('Document changed')
-            await tx.quotePart.createMany({
-              data: parts.map((p) => ({ ...p, quoteId: id, taxable })),
-            })
-            await retotalQuote(id, tx)
-          } else {
-            const changed = await tx.serviceRecord.updateMany({
-              where: { ...current, status: { not: 'completed' } },
-              data: { updatedAt: new Date() },
-            })
-            if (changed.count !== 1) throw new Error('Document changed')
-            await tx.servicePart.createMany({
-              data: parts.map((p) => ({
-                name: p.name,
-                quantity: p.quantity,
-                unitCost: p.unitCost,
-                unitPrice: p.unitPrice,
-                total: p.total,
-                partNumber: p.partNumber,
-                serviceRecordId: id,
-                taxable,
-              })),
-            })
-            await retotalServiceRecord(id, tx)
-          }
-          return { kind, id, count: parts.length }
+          return appendParts(tx, current, kind, record.payload, s.markup)
         },
         { isolationLevel: 'Serializable' }
       )

@@ -70,7 +70,10 @@ export function priceParts(payload: unknown, percent: number) {
 const credentials = z.object({ apiKey: field, apiToken: field, accountNo: field, username: field })
 const session = z.object({
   status: z.object({ code: z.literal(200) }),
-  punchout: z.object({ token: field }),
+  punchout: z.object({
+    token: z.string().min(1).max(4096),
+    expiration: z.number().int().positive().optional(),
+  }),
 })
 const base = 'https://speeddial.worldpac.com/punchout/v1/'
 export async function launch(
@@ -109,5 +112,11 @@ export async function launch(
   url.searchParams.set('token', punchout.token)
   url.searchParams.set('referenceID', referenceID)
   if (vin) url.searchParams.set('vin', vin)
-  return url.href
+  const limit = Date.now() + 12 * 60 * 60 * 1000
+  const expiresAt = Math.min(
+    limit,
+    punchout.expiration === undefined ? limit : punchout.expiration * 1000
+  )
+  if (expiresAt <= Date.now()) throw new Error('Expired session')
+  return { url: url.href, expiresAt }
 }

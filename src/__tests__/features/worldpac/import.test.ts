@@ -19,13 +19,15 @@ const m = vi.hoisted(() => ({
 vi.mock('@/lib/db', () => ({
   db: {
     integrationConnection: { findFirst: m.connection },
-    sourceRecord: { findFirst: m.find, upsert: m.save },
+    sourceRecord: { findFirst: m.find, createMany: m.save },
     $transaction: (fn: (tx: unknown) => unknown) =>
       fn({
         sourceRecord: { findFirst: m.find, updateMany: m.claim },
         quote: { updateMany: m.change },
         serviceRecord: { updateMany: m.change },
-        quotePart: { createMany: m.quote },
+        quotePart: { createMany: m.quote, aggregate: async () => ({ _max: { sortOrder: 3 } }) },
+        quoteLabor: { findMany: async () => [] },
+        appSetting: { findFirst: async () => null },
         servicePart: { createMany: m.work },
       }),
   },
@@ -54,6 +56,8 @@ vi.mock('@/features/vehicles/Lib/retotalServiceRecord', () => ({
 
 const key = 'a'.repeat(64)
 const session = {
+  expiresAt: Date.now() + 3600000,
+  credentialVersion: digest('test-sealed'),
   ref: '7a288006-17bb-4d81-a234-3624fb6a7ded',
   userId: 'user',
   version: '2026-01-01T00:00:00.000Z',
@@ -77,11 +81,11 @@ function callback(body: unknown = payload, kind = 'quote') {
 }
 beforeEach(() => {
   vi.resetAllMocks()
-  m.connection.mockResolvedValue({ id: 'conn', settings: {} })
+  m.connection.mockResolvedValue({ id: 'conn', credentials: 'test-sealed', settings: {} })
   m.find.mockResolvedValueOnce({ payload: session }).mockResolvedValue({ payload })
   m.change.mockResolvedValue({ count: 1 })
   m.claim.mockResolvedValue({ count: 1 })
-  m.save.mockImplementation(({ create }) => create)
+  m.save.mockResolvedValue({ count: 1 })
 })
 it('scopes the callback by workshop and hashed capability, staging without touching money', async () => {
   expect((await callback()).status).toBe(200)
@@ -94,9 +98,10 @@ it('scopes the callback by workshop and hashed capability, staging without touch
   expect(m.quote).not.toHaveBeenCalled()
 })
 it('rejects a conflicting replay without overwriting the export', async () => {
-  m.save.mockResolvedValue({ payloadHash: 'different' })
+  m.save.mockResolvedValue({ count: 0 })
+  m.find.mockResolvedValue(null)
   expect((await callback()).status).toBe(409)
-  expect(m.save.mock.calls[0][0].update).toEqual({})
+  expect(m.save.mock.calls[0][0].skipDuplicates).toBe(true)
 })
 it('records orders separately without adding a second set of parts', async () => {
   expect(
@@ -110,7 +115,7 @@ it('records orders separately without adding a second set of parts', async () =>
       )
     ).status
   ).toBe(200)
-  expect(m.save.mock.calls[0][0].create.table).toBe('order')
+  expect(m.save.mock.calls[0][0].data[0].table).toBe('order')
   expect(m.work).not.toHaveBeenCalled()
 })
 it('rejects wrong references before staging', async () => {
@@ -141,4 +146,23 @@ it.each(['locked', 'duplicate', 'stale', 'other user'])('blocks a %s import', as
   await expect(importParts(key, hash)).rejects.toThrow()
   expect(m.quote).not.toHaveBeenCalled()
   expect(m.work).not.toHaveBeenCalled()
+})
+
+it('refuses oversized callbacks before JSON parsing', async () => {
+  expect((await callback('x'.repeat(262145))).status).toBe(413)
+  expect(m.save).not.toHaveBeenCalled()
+})
+it('rejects a session whose provider deadline has passed', async () => {
+  m.find.mockReset().mockResolvedValue({ payload: { ...session, expiresAt: Date.now() - 1 } })
+  expect((await callback()).status).toBe(403)
+  expect(m.save).not.toHaveBeenCalled()
+})
+it('refuses QA callbacks after switching to live', async () => {
+  m.connection.mockResolvedValue({
+    id: 'conn',
+    credentials: 'test-sealed',
+    settings: { production: true },
+  })
+  expect((await callback()).status).toBe(403)
+  expect(m.save).not.toHaveBeenCalled()
 })

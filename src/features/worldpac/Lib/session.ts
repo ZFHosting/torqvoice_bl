@@ -6,12 +6,18 @@ import { demoGuard } from '@/lib/demo'
 import { PermissionAction, PermissionSubject } from '@/lib/permissions'
 
 export const digest = (s: string) => createHash('sha256').update(s).digest('hex')
+export const openWork = {
+  status: { in: ['pending', 'scheduled', 'in-progress', 'waiting-parts'] },
+  manuallyPaid: false,
+}
 export const source = 'worldpac'
 export const target = z.object({ kind: z.enum(['work', 'quote']), id: z.string().min(1).max(128) })
 export const ticket = target.extend({
   ref: z.uuid(),
   label: z.string().optional(),
-  version: z.string(),
+  version: z.iso.datetime(),
+  expiresAt: z.number(),
+  credentialVersion: z.string(),
   markup: z.number(),
   production: z.boolean(),
   userId: z.string(),
@@ -34,18 +40,22 @@ export async function active(organizationId: string) {
   if (!row) throw new Error('Disconnected')
   const settings = z
     .object({
-      markup: z.coerce.number().min(0).max(1000).default(0),
+      markup: z.coerce.number().min(0).max(1000).multipleOf(0.01).default(0),
       production: z.boolean().default(false),
     })
     .parse(row.settings)
   return { row, ...settings }
 }
 
-export async function getSession(org: string, connectionId: string, key: string) {
+export async function getSession(
+  org: string,
+  connection: { id: string; credentials: string | null },
+  key: string
+) {
   const row = await db.sourceRecord.findFirst({
     where: {
       organizationId: org,
-      connectionId,
+      connectionId: connection.id,
       source,
       table: 'session',
       remoteId: key,
@@ -53,5 +63,12 @@ export async function getSession(org: string, connectionId: string, key: string)
     },
   })
   if (!row) throw new Error('Expired')
-  return ticket.parse(row.payload)
+  const data = ticket.parse(row.payload)
+  if (
+    data.expiresAt <= Date.now() ||
+    !connection.credentials ||
+    data.credentialVersion !== digest(connection.credentials)
+  )
+    throw new Error('Expired')
+  return data
 }

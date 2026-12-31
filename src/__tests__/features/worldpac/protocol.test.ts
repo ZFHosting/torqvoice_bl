@@ -46,7 +46,7 @@ it('launches a QA catalog only on the Worldpac host without exposing credentials
   )
   vi.stubGlobal('fetch', send)
   const url = new URL(
-    await launch(creds, false, 'https://shop.example', 'org', 'r1', 'secret', 'VIN123')
+    (await launch(creds, false, 'https://shop.example', 'org', 'r1', 'secret', 'VIN123')).url
   )
   expect(url.origin).toBe('https://speeddial.worldpac.com')
   expect(url.searchParams.get('vin')).toBe('VIN123')
@@ -67,4 +67,43 @@ it('rejects HTTP callback origins before sending credentials', async () => {
   vi.stubGlobal('fetch', send)
   await expect(launch(creds, true, 'http://shop.example', 'org', 'r1', 'key')).rejects.toThrow()
   expect(send).not.toHaveBeenCalled()
+})
+
+it.each([
+  401, 429, 503,
+])('fails closed on HTTP %i without a credential-bearing error or a retry', async (status) => {
+  const send = vi.fn(async () => new Response('secret', { status }))
+  vi.stubGlobal('fetch', send)
+  await expect(launch(creds, false, 'https://shop.example', 'org', 'r1', 'secret')).rejects.toThrow(
+    'Worldpac unavailable'
+  )
+  expect(send).toHaveBeenCalledOnce()
+})
+it('accepts only a successful, unexpired punchout even when the HTTP status is OK', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ status: { code: 401 }, punchout: { token: 'test' } }))
+      .mockResolvedValueOnce(
+        Response.json({ status: { code: 200 }, punchout: { token: 'test', expiration: 1 } })
+      )
+  )
+  await expect(
+    launch(creds, false, 'https://shop.example', 'org', 'r1', 'secret')
+  ).rejects.toThrow()
+  await expect(launch(creds, false, 'https://shop.example', 'org', 'r1', 'secret')).rejects.toThrow(
+    'Expired session'
+  )
+})
+it('uses US for an explicitly live connection and honors an earlier expiry', async () => {
+  const exp = Math.floor(Date.now() / 1000) + 180
+  const send = vi.fn(async (_url: string, _opts: RequestInit) =>
+    Response.json({ status: { code: 200 }, punchout: { token: 'test', expiration: exp } })
+  )
+  vi.stubGlobal('fetch', send)
+  const result = await launch(creds, true, 'https://shop.example', 'org', 'r1', 'secret')
+  expect(result.expiresAt).toBe(exp * 1000)
+  expect(JSON.parse(String(send.mock.calls[0][1].body)).country).toBe('US')
+  expect(send.mock.calls[0][0]).toBe('https://speeddial.worldpac.com/punchout/v1/create')
 })
