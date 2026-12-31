@@ -35,6 +35,8 @@ export default getRequestConfig(async () => {
     }
   }
 
+  // Fork-owned English labels keep the purchasing UI usable in every locale.
+  const { partsOrders } = (await import('../../messages/en/integrations.json')).default
   const common = (await import(`../../messages/${locale}/common.json`)).default
   const auth = (await import(`../../messages/${locale}/auth.json`)).default
   const dashboard = (await import(`../../messages/${locale}/dashboard.json`)).default
@@ -98,7 +100,11 @@ export default getRequestConfig(async () => {
       common,
       auth,
       dashboard,
-      navigation,
+      navigation: {
+        ...navigation,
+        sidebar: { partsOrders: partsOrders.title, ...navigation.sidebar },
+        breadcrumbs: { partsOrders: partsOrders.title, ...navigation.breadcrumbs },
+      },
       customers,
       documentLock,
       messages,
@@ -119,7 +125,7 @@ export default getRequestConfig(async () => {
       quotes,
       billing,
       reminders,
-      audit,
+      audit: { ...audit, actions: { ...partsOrders.audit, ...audit.actions } },
       shopmonkeyImport, // fork
       workJobs, // fork
       aiChat,
@@ -142,7 +148,7 @@ export default getRequestConfig(async () => {
       featureHints,
       dataImport,
       apiKeys, // fork
-      integrations,
+      integrations: { partsOrders, ...integrations },
       timeTracking,
       email,
       realtime,

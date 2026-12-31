@@ -127,6 +127,7 @@ it.each(['quote', 'work'])('appends to %s and recalculates totals', async (kind)
     .mockReset()
     .mockResolvedValueOnce({ payload: { ...session, kind } })
     .mockResolvedValue({ payload })
+  if (kind === 'work') m.find.mockResolvedValueOnce(null) // No shop purchasing policy yet.
   await importParts(key, hash)
   expect(kind === 'work' ? m.work : m.quote).toHaveBeenCalledWith({
     data: [expect.objectContaining({ unitPrice: 21, total: 42, taxable: false })],

@@ -3,6 +3,7 @@ import { useState, useTransition } from 'react'
 import { useTranslations } from 'next-intl'
 import { roundMoney } from '@/lib/money'
 import { Button } from '@/components/ui/button'
+import { OrderDialog } from '@/features/parts-orders/Components/OrderDialog'
 import { Input } from '@/components/ui/input'
 import { recentSessions, documents, reviewCatalog, startCatalog } from '../Actions/catalog'
 import { importParts } from '../Actions/importParts'
@@ -14,16 +15,25 @@ type Data<T extends (...args: never[]) => Promise<{ data?: unknown }>> = NonNull
 >
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 
-export function WorldpacPanel({ demo = false }: { demo?: boolean }) {
+export function WorldpacPanel({
+  demo = false,
+  managed = false,
+}: {
+  demo?: boolean
+  managed?: boolean
+}) {
   const t = useTranslations('integrations.worldpacPanel')
   const td = useTranslations('integrations.worldpacDemo')
   const confirm = useConfirm()
   const [pending, run] = useTransition()
   const [search, setSearch] = useState('')
   const [results, setResults] = useState<Data<typeof documents>>([])
-  const [session, setSession] = useState<(Data<typeof startCatalog> & { label: string }) | null>(
-    null
-  )
+  const [session, setSession] = useState<{
+    label: string
+    production: boolean
+    url: string
+    remoteId: string
+  } | null>(null)
   const [review, setReview] = useState<Data<typeof reviewCatalog> | null>(null)
   const [recent, setRecent] = useState<Data<typeof recentSessions>>([])
   const [notice, setNotice] = useState('')
@@ -119,25 +129,33 @@ export function WorldpacPanel({ demo = false }: { demo?: boolean }) {
             </Button>
           ))}
           <div className="max-h-72 overflow-auto">
-            {results.map((d) => (
-              <Button
-                className="h-auto w-full justify-start whitespace-normal break-all text-left"
-                variant="ghost"
-                type="button"
-                disabled={pending}
-                key={d.kind + d.id}
-                onClick={() =>
-                  perform(async () => {
-                    const r = await startCatalog({ kind: d.kind, id: d.id })
-                    if (!r.data) return failure(r)
-                    setReview(null)
-                    setSession({ ...r.data, label: t(d.kind) + ' · ' + d.label })
-                  })
-                }
-              >
-                {t(d.kind)} · {d.label}
-              </Button>
-            ))}
+            {results.map((d) =>
+              managed && d.kind === 'work' ? (
+                <OrderDialog
+                  key={d.kind + d.id}
+                  workId={d.id}
+                  label={t(d.kind) + ' · ' + d.label}
+                />
+              ) : (
+                <Button
+                  className="h-auto w-full justify-start whitespace-normal break-all text-left"
+                  variant="ghost"
+                  type="button"
+                  disabled={pending}
+                  key={d.kind + d.id}
+                  onClick={() =>
+                    perform(async () => {
+                      const r = await startCatalog({ kind: d.kind, id: d.id })
+                      if (!r.data) return failure(r)
+                      setReview(null)
+                      setSession({ ...r.data, label: t(d.kind) + ' · ' + d.label })
+                    })
+                  }
+                >
+                  {t(d.kind)} · {d.label}
+                </Button>
+              )
+            )}
           </div>
         </>
       ) : (

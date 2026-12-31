@@ -1,5 +1,6 @@
 'use server'
 import { z } from 'zod'
+import { policyFor } from '@/features/parts-orders/Lib/store'
 import { db } from '@/lib/db'
 import { withAuth } from '@/lib/with-auth'
 import { assertInvoiceEditable, assertQuoteEditable } from '@/lib/document-lock.server'
@@ -16,6 +17,9 @@ export async function importParts(key: string, hash: string) {
       const s = await getSession(organizationId, row, remoteId)
       if (s.userId !== userId || s.production !== production) throw new Error('Unavailable')
       const { kind, id } = s
+      // Browser punchout includes checkout. Only the approved server path may buy.
+      if (production || (kind === 'work' && (await policyFor(organizationId))))
+        throw new Error('Use Parts Orders')
       if (kind === 'quote') await assertQuoteEditable(id, organizationId)
       else await assertInvoiceEditable(id, organizationId)
       return db.$transaction(

@@ -1,5 +1,7 @@
 # Worldpac speedDIAL 2.0 for the Blue Label fork
 
+> For builds with [Parts Orders](PARTS-ORDERS.md), follow that guide for deployment, work-order pricing and checkout. Live browser checkout is disabled. The instructions below describe the original connector.
+
 The self-hosted US connector lives under Settings → Integrations → Worldpac.
 The panel uses the existing connector vault, server actions, permissions, audit events,
 document locks, and totals helpers. The only shared files touched are the registry,

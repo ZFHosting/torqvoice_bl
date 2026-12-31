@@ -244,6 +244,12 @@ export function AppSidebar({
       countKey: 'sidebar.badges.workOrders',
     },
     {
+      titleKey: 'sidebar.partsOrders' as const,
+      url: '/parts-orders',
+      icon: Package,
+      subject: 'parts_orders',
+    },
+    {
       titleKey: 'sidebar.inspections' as const,
       url: '/inspections',
       icon: ClipboardCheck,
@@ -288,7 +294,7 @@ export function AppSidebar({
           },
         ]
       : []),
-  ].filter((item) => canAccess(item.subject))
+  ].filter((item) => item.subject === 'parts_orders' || canAccess(item.subject))
 
   const businessItems: NavItem[] = [
     { titleKey: 'sidebar.quotes' as const, url: '/quotes', icon: FileText, subject: 'quotes' },

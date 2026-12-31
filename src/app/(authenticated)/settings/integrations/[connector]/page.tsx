@@ -13,6 +13,8 @@ import { platformBackupsEnabled } from '@/lib/backup/platform'
 import { reauthRequirement } from '@/lib/reauth.server'
 import { FeatureLocked } from '../../feature-locked-message'
 import { ConnectionSettings } from './connection-settings'
+import Link from 'next/link'
+import { policyFor } from '@/features/parts-orders/Lib/store'
 import { WorldpacPanel } from '@/features/worldpac/Components/WorldpacPanel'
 import { worldpacDemo } from '@/integrations/worldpac/demo'
 import { DemoNotice } from '@/features/worldpac-demo/Components/DemoNotice'
@@ -67,18 +69,25 @@ export default async function IntegrationConnectionPage({
   )
   // fork: the Shopmonkey import's own panels (M8), under its connection once it's live.
   const live = view.data.connection?.status === 'active' || view.data.connection?.status === 'error'
+  const managed = manifest.id === 'worldpac' && !!(await policyFor(data.organizationId))
   const content =
     // Worldpac's demo mode replaces the credentials form, so a trial cannot change a stored connection.
     manifest.id === 'worldpac' && worldpacDemo() ? (
       <div className="space-y-4">
         <DemoNotice />
-        <WorldpacPanel demo />
+        <WorldpacPanel demo managed={managed} />
         <DemoCleanup />
       </div>
     ) : view.data.connection?.status === 'active' && manifest.id === 'worldpac' ? (
       <>
         {settings}
-        <WorldpacPanel />
+        {view.data.connection.settings.production === true ? (
+          <Link className="underline" href="/parts-orders">
+            {(await getTranslations('integrations.partsOrders'))('queue')}
+          </Link>
+        ) : (
+          <WorldpacPanel managed={managed} />
+        )}
       </>
     ) : live && manifest.capabilities.includes('import.shopmonkey') ? (
       <>

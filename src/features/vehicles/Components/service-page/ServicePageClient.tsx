@@ -67,6 +67,7 @@ import { LaborAddedBanner } from './LaborAddedBanner'
 import { LeaveUnsavedDialog } from './LeaveUnsavedDialog'
 import { useLiveRecord } from '@/features/realtime/hooks'
 import { PresenceChips } from '@/features/realtime/Components/PresenceChips'
+import { OrderDialog } from '@/features/parts-orders/Components/OrderDialog'
 import { ModernDetails } from './modern/ModernDetails'
 import { useCustomerReferenceEnabled } from '@/components/customer-reference-context'
 import { referenceMissing } from '@/features/customer-reference/Lib/reference'
@@ -587,6 +588,9 @@ export function ServicePageClient({
   const heroActions = useMemo(
     () => (
       <>
+        {vehicleId && !lockState.locked && (
+          <OrderDialog workId={record.id} busy={headerSaving || headerUnsaved} />
+        )}
         <PresenceChips kind="serviceRecord" id={record.id} className="mr-1" />
         <ServiceHeaderActions
           showSave
@@ -614,6 +618,8 @@ export function ServicePageClient({
     [
       record.id,
       meetingUrl,
+      vehicleId,
+      lockState.locked,
       headerDownloading,
       headerSaving,
       headerUnsaved,

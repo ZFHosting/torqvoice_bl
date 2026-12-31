@@ -1,5 +1,7 @@
 # Worldpac Demo Mode (temporary)
 
+> For builds with [Parts Orders](PARTS-ORDERS.md), follow that guide for deployment, work-order pricing and checkout. Live browser checkout is disabled. The instructions below describe the original connector.
+
 A stand-in for the speedDIAL catalog while Worldpac approves the vendor account. Parts come from a local file of
 made-up examples, one set per VIN. Pricing, review, locks, import and audit are the real connector's
 ([WORLDPAC.md](WORLDPAC.md)). Fitment, prices and stock are fictional: never quote or order from them.

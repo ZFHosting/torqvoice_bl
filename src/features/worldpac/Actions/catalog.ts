@@ -1,6 +1,7 @@
 'use server'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { policyFor } from '@/features/parts-orders/Lib/store'
 import { assertInvoiceEditable, assertQuoteEditable } from '@/lib/document-lock.server'
 import { db } from '@/lib/db'
 import { withAuth } from '@/lib/with-auth'
@@ -68,6 +69,9 @@ export async function startCatalog(input: z.infer<typeof target>) {
     async ({ organizationId, userId }) => {
       const { kind, id } = target.parse(input)
       const { row, markup, production } = await active(organizationId)
+      // Browser punchout includes checkout. Only the approved server path may buy.
+      if (production || (kind === 'work' && (await policyFor(organizationId))))
+        throw new Error('Use Parts Orders')
       const select = { title: true, updatedAt: true, vehicleId: true }
       const doc =
         kind === 'quote'

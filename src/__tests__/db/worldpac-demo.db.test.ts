@@ -277,7 +277,7 @@ describe('Worldpac demo mode', () => {
     expect((await demo.demoCatalog(s.remoteId)).error).toBe('Expired')
   })
 
-  it('leaves a stored connection alone, and turning it off brings the real one back', async () => {
+  it('keeps the stored connection and refuses live browser checkout after the demo', async () => {
     const stored = await db.integrationConnection.create({
       data: {
         organizationId: a.org,
@@ -306,11 +306,11 @@ describe('Worldpac demo mode', () => {
     expect((await cleanup.demoDocuments()).success).toBe(false)
     expect((await apply(s.remoteId, hash)).success).toBe(false)
     expect(await db.servicePart.count({ where: { serviceRecordId: work.id } })).toBe(0)
-    // A launch goes to Worldpac again (and fails here, where nothing may leave).
+    // The live connection is active again. Browser checkout must stay closed.
     expect((await catalog.startCatalog({ kind: 'work', id: work.id })).error).toBe(
-      'Worldpac session failed'
+      'Use Parts Orders'
     )
-    expect(outbound).toHaveBeenCalledTimes(1)
+    expect(outbound).not.toHaveBeenCalled()
     expect(await db.integrationConnection.findUnique({ where: { id: stored.id } })).toEqual(stored)
     await db.integrationConnection.delete({ where: { id: stored.id } })
     expect((await catalog.startCatalog({ kind: 'work', id: work.id })).error).toBe('Disconnected')

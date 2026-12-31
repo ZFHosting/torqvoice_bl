@@ -4,6 +4,7 @@ import { useState, useCallback } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
+import { MobilePartsLink } from '@/features/parts-orders/Components/MobilePartsLink'
 import {
   BarChart3,
   Timer,
@@ -189,6 +190,7 @@ export function MobileBottomNav({
 
       <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
         <DrawerContent aria-describedby={undefined}>
+          <MobilePartsLink close={() => setDrawerOpen(false)} />
           <DrawerHeader className="sr-only">
             <DrawerTitle>{t('more')}</DrawerTitle>
           </DrawerHeader>
